@@ -52,3 +52,21 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, 15 seconden keep-warm
 - Verwerk je meerdere foto's in één batch, dan verdeel je de koude start over alle foto's.
 - Het gratis Modal-plan bevat normaal een maandelijks tegoed (waarschijnlijk $30; controleer dit in je dashboard).
   Stel in Modal een uitgavenlimiet in, zeker omdat het token gedeeld wordt.
+
+### Tips om kosten te besparen
+
+1. **Verwerk in grote batches.** De koude start (ongeveer 70–80 s, ongeveer $0,015) betaal je één keer per batch.
+   Eén batch van 20 foto's kost ongeveer 0,1 cent per foto; 20 losse foto's na pauzes kosten veel meer.
+2. **Verzamel foto's en verwerk ze achter elkaar.** Binnen de keep-warm-tijd start de container niet opnieuw op.
+3. **Gebruik de lokale modus voor een paar foto's.** Is je pc krachtig genoeg (ruim 10 GiB geheugen), dan is lokaal gratis.
+   Voor één foto is lokaal vaak goedkoper dan een koude start in de cloud.
+4. **Kies de keep-warm-tijd bewust.** Werk je in korte reeksen, dan is 30 s (ongeveer 0,5 cent) een goede balans.
+   Werk je met pauzes van een minuut of twee, dan is 120 s (ongeveer 2 cent) duurder dan één koude start.
+   Meer dan 120 s loont zelden.
+5. **Laat niet meer capaciteit draaien dan nodig.** Eén container met 1 CPU en 2 GB was genoeg in onze tests;
+   meer CPU of geheugen maakte de koude start niet korter.
+6. **Memory snapshots helpen hier niet.** In onze test werd de koude start trager (104–132 s tegen 67–82 s).
+7. **Stel een uitgavenlimiet in** bij Billing in het Modal-dashboard en controleer het verbruik af en toe.
+8. **Deel het cloud-token alleen met mensen die je vertrouwt.** Iedereen met het token verbruikt jouw tegoed.
+   Trek het token in als het uitlekt.
+9. **Verwerk geen dubbele foto's.** Elke foto kost rekentijd, ook als je hem al eerder hebt gedaan.
