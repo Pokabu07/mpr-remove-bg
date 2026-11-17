@@ -1,0 +1,47 @@
+# Updatelog – MPR Remove BG
+
+Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
+
+## 1.2.0
+
+- Cloud koude start: tijdens het wachten op de eerste foto legt de statusbalk uit dat het opstarten ongeveer
+  70 seconden duurt, met een teller.
+- Kosten-indicator voor de cloudmodus: geschatte kosten van de huidige batch en van deze sessie (schatting, het echte
+  bedrag staat in het Modal-dashboard).
+- Voortgang per foto in de lijst: Gereed, In wachtrij, ⏳ Bezig..., ✓ Verwerkt, ✗ Mislukt.
+
+## 1.1.3
+
+- De melding "Nieuwe versie beschikbaar" knippert van de themakleur naar rood tot je erop klikt.
+
+## 1.1.2
+
+- De kwastcirkel blijft gecentreerd op de muis na zoomen of scrollen.
+
+## 1.1.0
+
+- Updatefunctie: bij het opstarten wordt gecontroleerd of er een nieuwe versie is (privé GitHub-repo, alleen het
+  versienummer wordt opgehaald). Een klik op de melding downloadt de zip naar Downloads.
+- Cloud aanvinken stopt het lokale model (meer vrij geheugen); uitvinken laadt het weer.
+- Cloudserver: 1 CPU, 2 GB geheugen en 15 seconden keep-warm (goedkoper).
+- `cloud_token.json` wordt ook gelezen uit `%LOCALAPPDATA%\MPR Remove BG\`, zodat het bij updates behouden blijft.
+
+## 1.0.0
+
+- Batches tot 100 foto's (was 20).
+- Kwasten: ongedaan maken per streek (Ctrl+Z, 25 stappen) en pannen met de middelste muisknop.
+- De kwastcirkel blijft op de muis tijdens zoomen en scrollen; zoomen gaat naar de muis toe.
+- Foutenlogboek in `%LOCALAPPDATA%\MPR Remove BG\logs` (blijft op de computer).
+- Zachtere, nauwkeurigere randen op wit, zwart en transparant; het maken van de uitsnede is sneller.
+- Minder geheugengebruik op pc's met minder dan 10 GB RAM (zelfde resultaat).
+- Onthoudt uitvoermap, achtergrond, formaat, bijsnijden, kwaliteit en thema.
+- Experimentele cloudmodus (Modal), standaard uit, geblokkeerd op pc's met ongeveer 16 GB RAM of meer.
+- Het venster opent altijd groot genoeg om alles te tonen.
+
+## Voor 1.0.0 (eerste ontwikkelversies)
+
+- Voortgangsbalk met percentage voor voorbeeld maken en batch verwerken, en een sneller voorbeeld.
+- Herstel- en gumkwast om de uitsnede met de hand bij te werken, plus opslaan van de bewerking.
+- Zoomen en pannen in de editor, kwastcirkel als cursor, en een correcte indeling van de editor.
+- Bewerkbare uitsneden in de batch en een verwijderde voorbeeldknop (voorbeelden worden automatisch gemaakt).
+- Eerste verspreidbare Windows-build (.exe).
