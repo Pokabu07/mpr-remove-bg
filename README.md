@@ -70,3 +70,7 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, 15 seconden keep-warm
 8. **Deel het cloud-token alleen met mensen die je vertrouwt.** Iedereen met het token verbruikt jouw tegoed.
    Trek het token in als het uitlekt.
 9. **Verwerk geen dubbele foto's.** Elke foto kost rekentijd, ook als je hem al eerder hebt gedaan.
+
+## Update log
+
+Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.2.0). Dit log wordt bij elke definitieve build bijgewerkt.
