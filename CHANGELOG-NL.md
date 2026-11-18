@@ -2,6 +2,11 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.2.1
+
+- Cloud aanvinken start nu meteen de Modal-server (ook zonder foto's), zodat de koude start van ±1 minuut al loopt
+  terwijl je foto's toevoegt.
+
 ## 1.2.0
 
 - Cloud koude start: tijdens het wachten op de eerste foto legt de statusbalk uit dat het opstarten ongeveer
