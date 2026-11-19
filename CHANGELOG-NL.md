@@ -2,6 +2,12 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.2.2
+
+- Optionele diagnostiek staat standaard uit en verstuurt alleen na toestemming beperkte systeem- en batchgegevens; geen foto's, bestandsnamen, paden of lokale logregels.
+- Beheerdersdashboard toegevoegd; verslagen worden na zeven dagen verwijderd en kunnen bij uitschakelen direct worden ingetrokken.
+- Systeemvereisten voor lokale verwerking en Modal-cloudverwerking verduidelijkt.
+
 ## 1.2.1
 
 - Cloud aanvinken start nu meteen de Modal-server (ook zonder foto's), zodat de koude start van ±1 minuut al loopt
