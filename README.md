@@ -4,11 +4,17 @@ Windows-programma om in één keer de achtergrond van foto's te verwijderen (tot
 
 ## Downloaden
 
-Download (versie 1.1.3, zonder tokens): https://litter.catbox.moe/9ksul5.zip
+Download [versie 1.2.2 (zonder tokens)](https://github.com/Pokabu07/mpr-remove-bg/releases/download/v1.2.2/MPR.Remove.BG.1.2.2.zip) vanaf de [GitHub-releasepagina](../../releases).
 
-De link verloopt op 18 november 2026 rond 23:51 en werkt daarna niet meer. Nieuwe versies staan onder
-[Releases](../../releases) in deze privérepo. Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en
-de updatemelding is een `cloud_token.json` nodig, die je apart van de eigenaar krijgt.
+Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en de updatemelding is een `cloud_token.json` nodig, die je apart van de eigenaar krijgt.
+
+## Systeemvereisten
+
+- Windows 10 of 11.
+- Internet is nodig om het model bij de eerste start te downloaden.
+- Het lokale model draait op de CPU; een aparte GPU is niet nodig. Een moderne multi-core CPU en 8 GB RAM of meer zijn een praktische richtlijn; 16 GB RAM is aanbevolen voor grote foto's of soepel multitasken. De app stelt geen harde minimumgrens in.
+- Onder 10 GiB RAM schakelt de app over op de zuinige ONNX-modus. Dit kan langzamer zijn. Op Windows gebruikt de CPU-cache daarnaast ongeveer 245 MB schijfruimte.
+- De optionele cloudmodus voert het model uit op Modal: de pc heeft daarvoor geen GPU nodig, maar wel internet. De standaard Modal-container gebruikt een T4-GPU, 1 CPU en 2 GB RAM; de CPU-optie gebruikt 8 CPU's en 16 GB RAM. Cloudverwerking kost Modal-tegoed en stuurt de originele foto's naar de server.
 
 ## Functies
 
@@ -73,4 +79,4 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, 15 seconden keep-warm
 
 ## Update log
 
-Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.2.0). Dit log wordt bij elke definitieve build bijgewerkt.
+Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.2.2). Dit log wordt bij elke definitieve build bijgewerkt.
