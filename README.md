@@ -4,7 +4,7 @@ Windows-programma om in één keer de achtergrond van foto's te verwijderen (tot
 
 ## Downloaden
 
-Download [versie 1.2.2 (zonder tokens)](https://github.com/Pokabu07/mpr-remove-bg/releases/download/v1.2.2/MPR.Remove.BG.1.2.2.zip) vanaf de [GitHub-releasepagina](../../releases).
+Download [versie 1.2.4 (zonder tokens)](https://github.com/Pokabu07/mpr-remove-bg/releases/download/v1.2.4/MPR.Remove.BG.1.2.4.zip) vanaf de [GitHub-releasepagina](../../releases).
 
 Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en de updatemelding is een `cloud_token.json` nodig, die je apart van de eigenaar krijgt.
 
@@ -28,6 +28,7 @@ Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en de updatemeld
 - Originele foto's worden nooit overschreven
 - Zuinige modus voor pc's met weinig werkgeheugen (< 10 GiB)
 - Optionele cloudmodus (Modal, GPU): snel op zwakke pc's; hierbij verlaten de foto's je computer. Het lokale model wordt dan gestopt om geheugen vrij te maken
+- Gedeelde Modal-status onderaan: groen ONLINE, rood OFFLINE, oranje OPSTARTEN en een geschatte afteltijd bij inactiviteit
 - Donker, iets donkerder en licht thema; onthoudt je instellingen
 - Updatemelding onderaan die knippert als er een nieuwe versie is; een klik downloadt de zip naar Downloads
 - Foutenlogboek en versienummer in het venster
@@ -37,7 +38,7 @@ Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en de updatemeld
 De lokale modus is gratis. De cloudmodus draait op Modal en wordt per seconde afgerekend. Dit zijn schattingen op
 basis van de Modal-tarieven, geen gemeten bedragen; het echte verbruik staat onder Billing in het Modal-dashboard.
 
-Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, 15 seconden keep-warm.
+Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, vijf minuten keep-warm.
 
 | Onderdeel | Tarief | Per seconde |
 |---|---|---|
@@ -48,11 +49,11 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, 15 seconden keep-warm
 
 | Situatie | Kosten |
 |---|---|
-| Eén foto, container warm (ongeveer 2 s) | ongeveer $0,0004 |
-| Eén foto na een pauze (koude start ongeveer 70–80 s) | ongeveer $0,017 |
-| Batch van 20 foto's, koude start | ongeveer $0,024 (ongeveer $0,0012 per foto) |
-| Batch van 20 foto's, container warm | ongeveer $0,01 (ongeveer $0,0005 per foto) |
-| Keep-warm na de laatste foto | 15 s ongeveer $0,003 · 30 s ongeveer $0,005 · 120 s ongeveer $0,022 |
+| Alleen de vijf minuten keep-warm | ongeveer $0,054 |
+| Eén foto, container warm (ongeveer 2 s), inclusief keep-warm | ongeveer $0,055 |
+| Eén foto na een pauze (koude start ongeveer 70–80 s), inclusief keep-warm | ongeveer $0,068–$0,069 |
+| Batch van 20 foto's (ongeveer 40 s), koude start en keep-warm inbegrepen | ongeveer $0,074–$0,076 |
+| Batch van 20 foto's (ongeveer 40 s), warm gestart en inclusief keep-warm | ongeveer $0,062 |
 
 - Je betaalt alleen voor de seconden dat de container draait, niet voor een abonnement per foto.
 - Verwerk je meerdere foto's in één batch, dan verdeel je de koude start over alle foto's.
@@ -64,11 +65,10 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, 15 seconden keep-warm
 1. **Verwerk in grote batches.** De koude start (ongeveer 70–80 s, ongeveer $0,015) betaal je één keer per batch.
    Eén batch van 20 foto's kost ongeveer 0,1 cent per foto; 20 losse foto's na pauzes kosten veel meer.
 2. **Verzamel foto's en verwerk ze achter elkaar.** Binnen de keep-warm-tijd start de container niet opnieuw op.
-3. **Gebruik de lokale modus voor een paar foto's.** Is je pc krachtig genoeg (ruim 10 GiB geheugen), dan is lokaal gratis.
+3. **Gebruik de lokale modus voor een paar foto's.** Lokaal verwerken is gratis en de standaardinstelling.
    Voor één foto is lokaal vaak goedkoper dan een koude start in de cloud.
-4. **Kies de keep-warm-tijd bewust.** Werk je in korte reeksen, dan is 30 s (ongeveer 0,5 cent) een goede balans.
-   Werk je met pauzes van een minuut of twee, dan is 120 s (ongeveer 2 cent) duurder dan één koude start.
-   Meer dan 120 s loont zelden.
+4. **Houd rekening met de keep-warm-tijd.** De gedeelde container blijft na de laatste aanvraag maximaal vijf minuten
+   warm; deze tijd wordt per gebruikte container afgerekend en nieuwe aanvragen verlengen de periode.
 5. **Laat niet meer capaciteit draaien dan nodig.** Eén container met 1 CPU en 2 GB was genoeg in onze tests;
    meer CPU of geheugen maakte de koude start niet korter.
 6. **Memory snapshots helpen hier niet.** In onze test werd de koude start trager (104–132 s tegen 67–82 s).
@@ -79,4 +79,4 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, 15 seconden keep-warm
 
 ## Update log
 
-Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.2.2). Dit log wordt bij elke definitieve build bijgewerkt.
+Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.2.4). Dit log wordt bij elke definitieve build bijgewerkt.

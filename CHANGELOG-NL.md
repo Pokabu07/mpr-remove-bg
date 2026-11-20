@@ -2,6 +2,16 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.2.4
+
+- De gedeelde Modal-status toont oranje OPSTARTEN wanneer de server opstart en het model laadt.
+
+## 1.2.3
+
+- Statusindicator voor de gedeelde Modal-server: ONLINE, OFFLINE of ONBEKEND, met een geschatte afteller bij inactiviteit.
+- De server blijft na de laatste aanvraag maximaal vijf minuten warm in plaats van 15 seconden.
+- De Windows-build bevat de Modal-client; het cloudtoken blijft apart.
+
 ## 1.2.2
 
 - Optionele diagnostiek staat standaard uit en verstuurt alleen na toestemming beperkte systeem- en batchgegevens; geen foto's, bestandsnamen, paden of lokale logregels.
