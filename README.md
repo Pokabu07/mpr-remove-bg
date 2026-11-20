@@ -63,7 +63,8 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, vijf minuten keep-war
 ### Tips om kosten te besparen
 
 1. **Verwerk in grote batches.** De koude start (ongeveer 70–80 s, ongeveer $0,015) betaal je één keer per batch.
-   Eén batch van 20 foto's kost ongeveer 0,1 cent per foto; 20 losse foto's na pauzes kosten veel meer.
+   In het voorbeeld hierboven kost één batch van 20 foto's ongeveer 0,37–0,38 dollarcent per foto;
+   20 losse foto's na pauzes kosten veel meer.
 2. **Verzamel foto's en verwerk ze achter elkaar.** Binnen de keep-warm-tijd start de container niet opnieuw op.
 3. **Gebruik de lokale modus voor een paar foto's.** Lokaal verwerken is gratis en de standaardinstelling.
    Voor één foto is lokaal vaak goedkoper dan een koude start in de cloud.
