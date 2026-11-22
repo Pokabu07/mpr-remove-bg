@@ -4,8 +4,12 @@ Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve 
 
 ## 1.2.6
 
-- Lokale Rembg gaf in de gebouwde versie de fout `No package metadata was found for pymatting`; dit is opgelost.
-- Het venster blijft binnen het scherm wanneer een batch start en de voortgangsbalk verschijnt.
+- Lokale achtergrondverwijdering ("Rembg (Lokaal)") geeft in de gebouwde exe niet meer de fout `No package metadata was found for pymatting`. De build neemt de pymatting-metadata nu mee. De 1.2.5-exe heeft deze fout nog; gebruik 1.2.6.
+- Het venster groeit niet meer onder het scherm wanneer een batch start. De ruimte voor de voortgangsbalk is vooraf gereserveerd, dus de indeling verandert niet als de balk verschijnt.
+- De oranje status `Modal: OPSTARTEN...` is normaal: de gedeelde Modal-container start op. Het is geen fout.
+- Parallel verwerken is ongewijzigd: maximaal 3 foto's tegelijk, zowel voor Modal als voor Runware (BiRefNet General).
+- Build: het README-commando bevat nu `--add-data` voor de assets en `--copy-metadata pymatting`.
+- Niet op elk schermformaat getest; een volledige batch met lokale Rembg is na de fix niet opnieuw gedraaid.
 
 ## 1.2.5
 
