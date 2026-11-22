@@ -2,6 +2,12 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.2.7
+
+- Klik op het versienummer rechtsonder toont een popup met de laatste 3 updates, in plaats van de logmap te openen.
+- De Modal-status (`Modal: OFFLINE`, `OPSTARTEN...`, `ONLINE`) wordt elke 5 seconden bijgewerkt in plaats van elke 15 seconden.
+- Niet op elk schermformaat getest; een volledige batch met lokale Rembg is na de fix niet opnieuw gedraaid.
+
 ## 1.2.6
 
 - Lokale achtergrondverwijdering ("Rembg (Lokaal)") geeft in de gebouwde exe niet meer de fout `No package metadata was found for pymatting`. De build neemt de pymatting-metadata nu mee. De 1.2.5-exe heeft deze fout nog; gebruik 1.2.6.
