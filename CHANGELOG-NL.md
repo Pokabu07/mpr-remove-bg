@@ -2,6 +2,11 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.2.6
+
+- Lokale Rembg gaf in de gebouwde versie de fout `No package metadata was found for pymatting`; dit is opgelost.
+- Het venster blijft binnen het scherm wanneer een batch start en de voortgangsbalk verschijnt.
+
 ## 1.2.5
 
 - BiRefNet General via Runware werkt weer; de Runware-sleutel staat in cloud_token.json naast het Modal-token.
