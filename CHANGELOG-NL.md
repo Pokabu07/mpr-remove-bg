@@ -2,7 +2,7 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
-## Niet uitgebracht
+## 1.2.5
 
 - BiRefNet General via Runware werkt weer; de Runware-sleutel staat in cloud_token.json naast het Modal-token.
 - De knop "Runware API" is verwijderd; de sleutel wordt niet meer in de app ingevoerd.
