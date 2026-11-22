@@ -2,6 +2,13 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## Niet uitgebracht
+
+- BiRefNet General via Runware werkt weer; de Runware-sleutel staat in cloud_token.json naast het Modal-token.
+- De knop "Runware API" is verwijderd; de sleutel wordt niet meer in de app ingevoerd.
+- Pong: knop "Score resetten" toegevoegd.
+- Uitleg bij de modelkeuze (hover) bijgewerkt naar de huidige modellen.
+
 ## 1.2.4
 
 - De gedeelde Modal-status toont oranje OPSTARTEN wanneer de server opstart en het model laadt.
