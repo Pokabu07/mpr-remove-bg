@@ -4,7 +4,7 @@ Windows-programma om in één keer de achtergrond van foto's te verwijderen (tot
 
 ## Downloaden
 
-Download [versie 1.3.0 (zonder tokens)](https://github.com/Pokabu07/mpr-remove-bg/releases/download/v1.3.0/MPR.Remove.BG.1.3.0.zip) vanaf de [GitHub-releasepagina](../../releases).
+Download [versie 1.3.1 (zonder tokens)](https://github.com/Pokabu07/mpr-remove-bg/releases/download/v1.3.1/MPR.Remove.BG.1.3.1.zip) vanaf de [GitHub-releasepagina](../../releases).
 
 Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en de updatemelding is een `cloud_token.json` nodig, die je apart van de eigenaar krijgt.
 
@@ -80,4 +80,4 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, vijf minuten keep-war
 
 ## Update log
 
-Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.3.0). Dit log wordt bij elke definitieve build bijgewerkt.
+Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.3.1). Dit log wordt bij elke definitieve build bijgewerkt.

@@ -2,6 +2,11 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.3.1
+
+- Klik op de updatemelding installeert de update nu direct: alleen de gewijzigde bestanden worden gedownload, het programma sluit, past zichzelf aan en start vanzelf opnieuw. Geen hele zip meer uitpakken.
+- Installaties van 1.3.0 of ouder hebben deze functie nog niet en downloaden 1.3.1 nog één keer als zip; daarna gaat het automatisch.
+
 ## 1.3.0
 
 - Nieuwe Lite-weergave (knop "Lite modus"): compact, afgerond venster zonder standaard titelbalk, met eigen kop (verslepen, minimaliseren, sluiten), startknop en een tandwiel dat terugschakelt naar de volledige versie. De engine kies je met "Verwerking": Lokaal, Cloud of Runware.
