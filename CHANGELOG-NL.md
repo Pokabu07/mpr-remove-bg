@@ -2,6 +2,16 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.3.0
+
+- Nieuwe Lite-weergave (knop "Lite modus"): compact, afgerond venster zonder standaard titelbalk, met eigen kop (verslepen, minimaliseren, sluiten), startknop en een tandwiel dat terugschakelt naar de volledige versie. De engine kies je met "Verwerking": Lokaal, Cloud of Runware.
+- In de Lite-weergave verschijnen toegevoegde foto's als miniaturen met naam en status; na het verwerken verandert de miniatuur in het resultaat met witte achtergrond.
+- Thema's werken weer goed: na gebruik van Lite bleef de achtergrond zwart in de thema's Licht en Iets donkerder. De titelbalk volgt nu ook het gekozen thema.
+- Crash opgelost in de Lite-miniaturen wanneer een foto in de wachtrij niet meer op schijf staat.
+- De Modal-kostenschatting wordt ook bijgewerkt wanneer de cloud net na een wachtrondje klaar is.
+- Build: de pymatting-metadata zit er weer in (de tussenversies 1.2.8–1.2.9 gaven `Model laden mislukt`; die zijn niet uitgebracht).
+- Niet op elk schermformaat getest.
+
 ## 1.2.7
 
 - Klik op het versienummer rechtsonder toont een popup met de laatste 3 updates, in plaats van de logmap te openen.
