@@ -4,9 +4,11 @@ Windows-programma om in één keer de achtergrond van foto's te verwijderen (tot
 
 ## Downloaden
 
-Download [versie 1.3.1 (zonder tokens)](https://github.com/Pokabu07/mpr-remove-bg/releases/download/v1.3.1/MPR.Remove.BG.1.3.1.zip) vanaf de [GitHub-releasepagina](../../releases).
+Download de nieuwste versie vanaf de [GitHub-releasepagina](https://github.com/Pokabu07/mpr-remove-bg/releases/latest).
 
-Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en de updatemelding is een `cloud_token.json` nodig, die je apart van de eigenaar krijgt.
+**Eenmalige overstap voor bestaande installaties:** versie 1.3.4 gebruikt de huidige ondertekeningssleutel. Oudere versies kunnen deze overgang niet automatisch vertrouwen. Download daarom de volledige zip van 1.3.4 handmatig, pak die uit in een nieuwe map en start `MPR Remove BG.exe` daar. Vanaf 1.3.4 werken ondertekende in-app-updates weer.
+
+Pak de zip uit en start `MPR Remove BG.exe`. Alleen voor de optionele Modal-cloudmodus is een apart `cloud_token.json` nodig; lokale verwerking en ondertekende in-app-updates hebben dit bestand niet nodig.
 
 ## Systeemvereisten
 
@@ -30,7 +32,7 @@ Pak de zip uit en start `MPR Remove BG.exe`. Voor de cloudmodus en de updatemeld
 - Optionele cloudmodus (Modal, GPU): snel op zwakke pc's; hierbij verlaten de foto's je computer. Het lokale model wordt dan gestopt om geheugen vrij te maken
 - Gedeelde Modal-status onderaan: groen ONLINE, rood OFFLINE, oranje OPSTARTEN en een geschatte afteltijd bij inactiviteit
 - Donker, iets donkerder en licht thema; onthoudt je instellingen
-- Updatemelding onderaan die knippert als er een nieuwe versie is; een klik downloadt de zip naar Downloads
+- Ondertekende updates die gecontroleerd worden geïnstalleerd; bij een mislukte start wordt de vorige versie hersteld
 - Foutenlogboek en versienummer in het venster
 
 ## Kosten van de cloudmodus (Modal)
@@ -80,4 +82,4 @@ Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, vijf minuten keep-war
 
 ## Update log
 
-Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.3.1). Dit log wordt bij elke definitieve build bijgewerkt.
+Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.3.4). Dit log wordt bij elke definitieve build bijgewerkt.

@@ -2,6 +2,25 @@
 
 Per versie wat er nieuw of verbeterd is. Dit bestand wordt bij elke definitieve build bijgewerkt.
 
+## 1.3.4
+
+- Eenmalige sleutelovergang: bestaande installaties moeten de volledige 1.3.4-zip handmatig installeren; vanaf 1.3.4 werken ondertekende in-app-updates weer.
+- De functie **Diagnostiek delen** en automatische rapportage zijn verwijderd. Oudere versies kunnen nog rapporteren totdat ze zijn bijgewerkt.
+- Eigen Runware API-sleutel beheren via **API-sleutels**; de sleutel wordt voor het huidige Windows-account beschermd opgeslagen.
+- Bij een afgewezen Runware-sleutel stopt de resterende wachtrij en geeft de app aan hoe je lokaal verder kunt.
+- Het logboek kan als bewerkbare, opgeschoonde support-export worden gecontroleerd voordat je het deelt.
+
+## 1.3.3
+
+- Bij het starten vraagt de app of een beschikbare update nu of later moet worden geïnstalleerd.
+- Als een kleine patch ontbreekt, gebruikt de app de ondertekende volledige zip en controleert na herstart of de nieuwe versie goed start.
+- De versiepopup toont de drie nieuwste releases.
+
+## 1.3.2
+
+- Updates worden met Ed25519-handtekeningen gecontroleerd; installatie gebruikt een tijdelijke map en herstelt de vorige versie als de nieuwe versie niet goed start.
+- Ook volledige update-zips worden gecontroleerd en de download- en uitpakgrootte zijn begrensd.
+
 ## 1.3.1
 
 - Klik op de updatemelding installeert de update nu direct: alleen de gewijzigde bestanden worden gedownload, het programma sluit, past zichzelf aan en start vanzelf opnieuw. Geen hele zip meer uitpakken.
