@@ -1,85 +1,87 @@
 # MPR Remove BG
 
-Windows-programma om in één keer de achtergrond van foto's te verwijderen (tot 100 foto's per batch).
+Download the latest Windows release from [GitHub Releases](https://github.com/Pokabu07/mpr-remove-bg/releases/latest).
 
-## Downloaden
+A local Windows desktop app for cleaning product photos in batches of up to 100. It detects the visible item, including small connected details such as cables where the model can identify them, suppresses faint mask pixels that commonly represent cast shadows, and can export on white, black, or transparent backgrounds. Original photos are never modified.
 
-Download de nieuwste versie vanaf de [GitHub-releasepagina](https://github.com/Pokabu07/mpr-remove-bg/releases/latest).
+## Requirements
 
-**Eenmalige overstap voor bestaande installaties:** versie 1.3.4 gebruikt de huidige ondertekeningssleutel. Oudere versies kunnen deze overgang niet automatisch vertrouwen. Download daarom de volledige zip van 1.3.4 handmatig, pak die uit in een nieuwe map en start `MPR Remove BG.exe` daar. Vanaf 1.3.4 werken ondertekende in-app-updates weer.
+- Windows 10 or 11
+- Python 3.11 or newer
+- An internet connection on the first processing run to download the segmentation model
 
-Pak de zip uit en start `MPR Remove BG.exe`. Alleen voor de optionele Modal-cloudmodus is een apart `cloud_token.json` nodig; lokale verwerking en ondertekende in-app-updates hebben dit bestand niet nodig.
+### Local processing computer
 
-## Systeemvereisten
+The local model runs on the CPU; a dedicated GPU is not required. A modern multi-core CPU and 8 GB or more of RAM are a practical baseline, while 16 GB or more is recommended for large photos or smoother multitasking. There is no hard minimum enforced by the app. Below 10 GiB of installed RAM it enables ONNX Runtime's lower-memory mode, which can reduce speed; close other memory-heavy apps if processing runs out of memory. On Windows CPU-only systems, allow space for the downloaded model and an additional machine-specific optimized cache of about 245 MB.
 
-- Windows 10 of 11.
-- Internet is nodig om het model bij de eerste start te downloaden.
-- Het lokale model draait op de CPU; een aparte GPU is niet nodig. Een moderne multi-core CPU en 8 GB RAM of meer zijn een praktische richtlijn; 16 GB RAM is aanbevolen voor grote foto's of soepel multitasken. De app stelt geen harde minimumgrens in.
-- Onder 10 GiB RAM schakelt de app over op de zuinige ONNX-modus. Dit kan langzamer zijn. Op Windows gebruikt de CPU-cache daarnaast ongeveer 245 MB schijfruimte.
-- De optionele cloudmodus voert het model uit op Modal: de pc heeft daarvoor geen GPU nodig, maar wel internet. De standaard Modal-container gebruikt een T4-GPU, 1 CPU en 2 GB RAM; de CPU-optie gebruikt 8 CPU's en 16 GB RAM. Cloudverwerking kost Modal-tegoed en stuurt de originele foto's naar de server.
+Processing is local. The first batch downloads the `birefnet-general-lite` model to `rembg`'s local cache, which may take a few minutes depending on the connection. The app shows a busy indicator and names this setup step; later runs use the cached model offline.
 
-## Functies
+On Windows CPU-only setups, the app also saves a machine-specific optimized model under `%LOCALAPPDATA%\MPR Remove BG\model-cache` (about 245 MB). Creating it may make the first load slower, but later starts can load it faster. It is regenerated when the model, CPU features or ONNX Runtime version change; accelerated providers continue to use the normal model. If the optimized cache is unusable, the app logs the problem and loads the original model instead. Deleting the cache is safe; it will be recreated when needed.
 
-- Achtergrond verwijderen met het BiRefNet-model, lokaal op je eigen pc (foto's worden niet geüpload)
-- Batchverwerking van meerdere foto's tegelijk, met voortgang en percentage onderaan
-- Export op wit (exact `#FFFFFF`), zwart of transparant; schaduwen worden onderdrukt zonder de voorgrond aan te tasten
-- Voorbeeld naast het origineel en bewerkbaar resultaat per foto
-- Herstel- en gumkwast met instelbare grootte en een kwastcirkel die op de muis blijft
-- Zoomen, schuiven (pannen) en ongedaan maken in de editor
-- Automatisch bijsnijden en kwaliteitsinstelling; uitvoer als JPEG of PNG
-- Originele foto's worden nooit overschreven
-- Zuinige modus voor pc's met weinig werkgeheugen (< 10 GiB)
-- Optionele cloudmodus (Modal, GPU): snel op zwakke pc's; hierbij verlaten de foto's je computer. Het lokale model wordt dan gestopt om geheugen vrij te maken
-- Gedeelde Modal-status onderaan: groen ONLINE, rood OFFLINE, oranje OPSTARTEN en een geschatte afteltijd bij inactiviteit
-- Donker, iets donkerder en licht thema; onthoudt je instellingen
-- Ondertekende updates die gecontroleerd worden geïnstalleerd; bij een mislukte start wordt de vorige versie hersteld
-- Foutenlogboek en versienummer in het venster
+The local model is not loaded at application startup. It starts loading when you select **Lokaal** or begin a local batch, and stays available for later local batches during that app session.
 
-## Kosten van de cloudmodus (Modal)
+## Install and run
 
-De lokale modus is gratis. De cloudmodus draait op Modal en wordt per seconde afgerekend. Dit zijn schattingen op
-basis van de Modal-tarieven, geen gemeten bedragen; het echte verbruik staat onder Billing in het Modal-dashboard.
+From this project folder, open PowerShell and run:
 
-Instelling: T4-GPU, 1 CPU, 2 GB geheugen, één container, vijf minuten keep-warm.
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[test]"
+python -m white_background_batch
+```
 
-| Onderdeel | Tarief | Per seconde |
-|---|---|---|
-| T4-GPU | $0,000164 / s | $0,000164 |
-| 1 CPU | $0,0000131 / core / s | $0,0000131 |
-| 2 GB geheugen | $0,00000222 / GiB / s | $0,00000444 |
-| **Totaal** | | **$0,0001815 / s** (ongeveer $0,65 per uur) |
+If PowerShell blocks virtual-environment activation, run the environment's interpreter directly instead:
 
-| Situatie | Kosten |
-|---|---|
-| Alleen de vijf minuten keep-warm | ongeveer $0,054 |
-| Eén foto, container warm (ongeveer 2 s), inclusief keep-warm | ongeveer $0,055 |
-| Eén foto na een pauze (koude start ongeveer 70–80 s), inclusief keep-warm | ongeveer $0,068–$0,069 |
-| Batch van 20 foto's (ongeveer 40 s), koude start en keep-warm inbegrepen | ongeveer $0,074–$0,076 |
-| Batch van 20 foto's (ongeveer 40 s), warm gestart en inclusief keep-warm | ongeveer $0,062 |
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[test]"
+.\.venv\Scripts\python.exe -m white_background_batch
+```
 
-- Je betaalt alleen voor de seconden dat de container draait, niet voor een abonnement per foto.
-- Verwerk je meerdere foto's in één batch, dan verdeel je de koude start over alle foto's.
-- Het gratis Modal-plan bevat normaal een maandelijks tegoed (waarschijnlijk $30; controleer dit in je dashboard).
-  Stel in Modal een uitgavenlimiet in, zeker omdat het token gedeeld wordt.
+Add up to 100 photos using **Foto's toevoegen** or drag them into the window. Choose **Bijsnijden** to trim empty margins around the detected object. Then choose an output folder, a white/black/transparent background, and JPG or PNG, and select **Batch verwerken**. JPG is the default; use the **Kwaliteit** slider to set its quality (75% is recommended). Choosing a transparent background switches to PNG. The default output folder is `Pictures\MPR-Remove-Background`. After the batch, select a processed photo to inspect and edit its cutout in the **Resultaat** preview before saving. The app remembers the output folder, background, format, **Bijsnijden**, quality and theme for the next start.
 
-### Tips om kosten te besparen
+If a selected Runware service rejects its API key, the app stops further queued requests, marks the remaining photos as skipped, and explains how to check the key or continue with **Lokaal**. Local processing does not use a Runware key.
 
-1. **Verwerk in grote batches.** De koude start (ongeveer 70–80 s, ongeveer $0,015) betaal je één keer per batch.
-   In het voorbeeld hierboven kost één batch van 20 foto's ongeveer 0,37–0,38 dollarcent per foto;
-   20 losse foto's na pauzes kosten veel meer.
-2. **Verzamel foto's en verwerk ze achter elkaar.** Binnen de keep-warm-tijd start de container niet opnieuw op.
-3. **Gebruik de lokale modus voor een paar foto's.** Lokaal verwerken is gratis en de standaardinstelling.
-   Voor één foto is lokaal vaak goedkoper dan een koude start in de cloud.
-4. **Houd rekening met de keep-warm-tijd.** De gedeelde container blijft na de laatste aanvraag maximaal vijf minuten
-   warm; deze tijd wordt per gebruikte container afgerekend en nieuwe aanvragen verlengen de periode.
-5. **Laat niet meer capaciteit draaien dan nodig.** Eén container met 1 CPU en 2 GB was genoeg in onze tests;
-   meer CPU of geheugen maakte de koude start niet korter.
-6. **Memory snapshots helpen hier niet.** In onze test werd de koude start trager (104–132 s tegen 67–82 s).
-7. **Stel een uitgavenlimiet in** bij Billing in het Modal-dashboard en controleer het verbruik af en toe.
-8. **Deel het cloud-token alleen met mensen die je vertrouwt.** Iedereen met het token verbruikt jouw tegoed.
-   Trek het token in als het uitlekt.
-9. **Verwerk geen dubbele foto's.** Elke foto kost rekentijd, ook als je hem al eerder hebt gedaan.
+If the automatic cutout removed too much, select **Herstelkwast** and paint over the area on the **Resultaat** preview to restore it from the original photo. If unwanted remnants remain, select **Wisser** and paint over them to make them transparent. Whichever brush you used last wins on a given spot. A circle around the cursor shows the size of the active brush. Scroll the mouse wheel over the preview to zoom between 100% and 400% (towards the mouse), and drag with the middle mouse button to move around the zoomed image. Use **Grootte** to change the brush size, **Ongedaan maken** (Ctrl+Z) to take back the latest stroke (up to 25), and **Herstelling wissen** to clear all brush strokes for that photo (this can be undone too). Background and **Bijsnijden** changes update the preview immediately. **Opslaan** saves the edited result to the output folder using the current format, background, and quality settings; it never overwrites existing files, so repeated saves create `_2`, `_3`, and so on. Brush edits are kept only for the photo currently shown; selecting another photo discards unsaved brush edits. The cutouts from the last batch are kept in a temporary folder while the app is open and removed when it closes.
 
-## Update log
+## Experimental cloud mode (Modal)
 
-Zie [CHANGELOG-NL.md](CHANGELOG-NL.md) voor alle versies (nu 1.3.4). Dit log wordt bij elke definitieve build bijgewerkt.
+Processing is local by default. The **Cloud (Modal)** checkbox, off by default, sends the original photos to a Modal server that runs the same BiRefNet model, then applies the returned mask locally. The result is pixel-identical to the local result and needs little RAM, but photos leave the computer, it costs Modal credit, and it needs internet. The user's computer does not need a GPU for this mode; the GPU is on Modal. The default remote container uses one T4 GPU, 1 CPU and 2 GB RAM and stays warm for five minutes after the last request (a GPU needs a payment method on the Modal account). For CPU-only Modal deployment, set `MPR_MODAL_GPU=cpu`; that remote container uses 8 CPUs and 16 GB RAM. Install the cloud extra (`python -m pip install -e ".[cloud]"`), log in (`python -m modal token new`), and deploy once with `python -m modal deploy cloud\modal_app.py`. The packaged app includes the Modal client but not credentials; provide `cloud_token.json` separately. The bottom status indicator shows green `ONLINE`, red `OFFLINE`, orange `OPSTARTEN...` while the shared server starts and loads the model, or amber `ONBEKEND` if the status cannot be checked. When idle, it counts down to the expected five-minute scale-down; requests from other users of the same Modal app reset the timer. Status checks read Modal worker statistics and do not start an image-processing request. The checkbox is disabled on computers with about 16 GB of RAM or more: those process locally (free, private, same result), and clicking it explains why. The cloud choice is never remembered and is off at every start.
+
+## Runware API key
+
+Use the **API-sleutels** button to add, replace, or remove your Runware key. The key is protected with Windows DPAPI for the current Windows account and is not stored in `cloud_token.json`. Older plaintext Runware keys found in `cloud_token.json` are migrated to protected storage and removed from that file. The Runware SDK is preloaded in a low-priority background thread after the main window appears, so it does not delay the initial UI. Runware sends selected photos to its service and may incur provider charges; local processing does not need a key. Modal credentials remain separate.
+
+## Diagnostics and privacy
+
+Remote diagnostics have been removed from the app. It no longer sends startup, batch, or update reports. The previously deployed diagnostics service has been disabled, and reports stored there were deleted. Older app versions may still attempt to send diagnostics, but the retired service no longer accepts requests. Local logs remain on the device and can be shared manually using the reviewed **Logboek exporteren** preview.
+
+## Version and error log
+
+The version (see [CHANGELOG.md](CHANGELOG.md)) is shown in the window title and in the footer. Problems are written to `%LOCALAPPDATA%\MPR Remove BG\logs\mpr-remove-bg.log`. Click **Logboek exporteren** to review an editable preview of the recent logs and save a support copy. The preview redacts recognizable keys and tokens, user-profile paths, and photo filenames; review it for anything else you do not want to share. Nothing is uploaded automatically, and the original logs stay on the computer.
+
+## Tests
+
+```powershell
+python -m pytest
+```
+
+## Build a Windows executable
+
+With the virtual environment active, install the optional build dependency and create a windowed executable:
+
+```powershell
+python -m pip install -e ".[windows-build]"
+python scripts\build_icon.py
+$icon = (Resolve-Path 'src\white_background_batch\assets\mpr_icon.ico').Path
+$assets = (Resolve-Path 'src\white_background_batch\assets').Path
+python -m PyInstaller --noconfirm --distpath .pyinstaller-dist-1.3.5 --workpath .pyinstaller-build-1.3.5 "MPR Remove BG.spec"
+python scripts\package_release.py ".pyinstaller-dist-1.3.5\MPR Remove BG" --base ".pyinstaller-dist-1.3.4\MPR Remove BG" --output-dir "release\1.3.5"
+```
+
+The release zip, manifest, signature and optional patch are written to the directory specified by `--output-dir` (the example uses `release\1.3.5`) and exclude the shared cloud token file. Only rotate the keypair with `python scripts\release_keys.py --rotate` when intentionally replacing the publisher key; this invalidates trust from already-installed builds unless users first install a build containing the new public key. The command updates the embedded public key and stores the private key with Windows DPAPI for the current account without displaying it. Before creating release artifacts, the packaging script checks that the latest published release's signed manifest is trusted by the key embedded in the current source, and refuses to package if continuity cannot be verified. If an old private key is unavailable, an intentional manual-install transition can be packaged only with `--manual-install-transition`; users on prior builds must manually install that release before in-app updates can work again. The release packaging script verifies the key matches the built-in public key, then writes `manifest.json`, `manifest.json.sig` and, with `--base`, a patch containing only changed files. Upload all four assets (full zip, manifest, signature and patch) to the GitHub release: installed apps verify the publisher's Ed25519 signature before updating in place, and roll back automatically if the new build fails its startup health check. Keep each released build folder as the base for the next patch. Build from the project virtual environment and test the executable without processing user photos before publishing. The `--add-data` and `--copy-metadata` options are required: without them the Pong logo and window icon are missing, and local Rembg fails with `No package metadata was found for pymatting`. The app icon and SVG favicon are in `src\white_background_batch\assets`. The segmentation model remains a first-run download and is cached per Windows user.
+
+## Segmentation limits
+
+Automatic segmentation is strongest when the item is clearly separated from its background. Thin cables, transparent parts, reflective metal, and objects touching the image edge can be missed or trimmed. Review the side-by-side preview before using the output. The app raises the opacity threshold for faint mask pixels to remove common cast shadows; it cannot distinguish every shadow from a genuinely translucent or very fine object detail.

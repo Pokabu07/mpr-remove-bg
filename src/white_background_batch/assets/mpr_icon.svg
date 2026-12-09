@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="38" fill="#090909"/>
+  <g transform="translate(10 61) scale(.655)">
+    <path fill="#c8102e" stroke="#fff" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill" d="M0 0h51l40 127L130 0h49v170h-49V74l-25 69H78L51 74v96H0z"/>
+    <path fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill" fill-rule="evenodd" d="M198 0h83c50 0 79 14 79 42s-29 41-79 41h-42v87h-41zM239 17v49h44c23 0 35-8 35-25s-12-24-35-24z"/>
+    <path fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round" paint-order="stroke fill" fill-rule="evenodd" d="M198 96h83c50 0 79 12 79 38 0 20-16 31-43 35l43 21h-62l-43-23h-16v23h-41zM239 113v47h44c23 0 35-7 35-24s-12-23-35-23z"/>
+  </g>
+</svg>
