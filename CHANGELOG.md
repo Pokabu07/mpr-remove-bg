@@ -6,6 +6,9 @@ installer and in the error log. Bump it, then add an entry here, before building
 
 ## 1.3.5
 
+- Lite mode now lets you remove a selected photo or clear the whole queue.
+- Selecting a thumbnail keeps the preview selection in sync.
+
 - The main window appears before background startup work begins, and the Runware SDK is preloaded at low priority.
 - The local segmentation model is loaded on demand when **Lokaal** is selected or a local batch starts.
 - Runware batch processing now submits up to five requests in parallel.
