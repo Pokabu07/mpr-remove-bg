@@ -91,3 +91,38 @@ def test_lite_list_shows_added_photos(tmp_path):
     window.clear_queue()
     assert window.lite_list.count() == 0
     assert not window.lite_drop.isHidden()
+
+
+def test_lite_queue_removes_selected_photo_and_can_clear_all(tmp_path):
+    from PIL import Image
+
+    window = _window()
+    window.set_lite_mode(True)
+    paths = []
+    for name in ("a.png", "b.png", "c.png"):
+        path = tmp_path / name
+        Image.new("RGB", (40, 30), "red").save(path)
+        paths.append(path)
+    window.add_images(paths)
+
+    window.lite_list.setCurrentRow(-1)
+    assert not window.lite_remove_button.isEnabled()
+    window.lite_list.setCurrentRow(1)
+    assert window.image_list.currentRow() == 1
+    assert window.lite_remove_button.isEnabled()
+    window.lite_remove_button.click()
+
+    assert window.image_list.count() == 2
+    assert window.lite_list.count() == 2
+    assert [window.image_list.item(row).data(Qt.ItemDataRole.UserRole) for row in range(2)] == [
+        str(paths[0]),
+        str(paths[2]),
+    ]
+    assert window.lite_list.currentRow() == 1
+
+    window.lite_clear_button.click()
+    assert window.image_list.count() == 0
+    assert window.lite_list.count() == 0
+    assert window.lite_remove_button.isHidden()
+    assert window.lite_clear_button.isHidden()
+    assert not window.lite_drop.isHidden()

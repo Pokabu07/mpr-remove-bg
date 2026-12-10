@@ -11,7 +11,7 @@ import time
 from hashlib import sha256
 from pathlib import Path
 from PIL import Image, ImageOps
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSettings, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSettings, QSignalBlocker, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QColor, QCursor, QDragEnterEvent, QDropEvent, QFont, QIcon, QImage, QImageReader, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QPalette, QResizeEvent, QShortcut, QShowEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -1046,7 +1046,8 @@ class MainWindow(QMainWindow):
         self.lite_list.setIconSize(QSize(96, 96))
         self.lite_list.setGridSize(QSize(120, 138))
         self.lite_list.setWordWrap(True)
-        self.lite_list.setSelectionMode(QListWidget.SelectionMode.NoSelection)
+        self.lite_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.lite_list.currentRowChanged.connect(self._on_lite_current_row_changed)
         self.lite_list.setAccessibleName("Fotowachtrij (lite)")
         self.lite_list.setMinimumHeight(200)
         self.lite_list.hide()
@@ -1058,6 +1059,18 @@ class MainWindow(QMainWindow):
         self.lite_add.clicked.connect(self.choose_images)
         self.lite_add.hide()
         layout.addWidget(self.lite_add)
+
+        lite_queue_actions = QHBoxLayout()
+        self.lite_remove_button = QPushButton("Foto verwijderen")
+        self.lite_remove_button.clicked.connect(self._remove_lite_selected)
+        self.lite_clear_button = QPushButton("Alles verwijderen")
+        self.lite_clear_button.clicked.connect(self.clear_queue)
+        for button in (self.lite_remove_button, self.lite_clear_button):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.hide()
+            lite_queue_actions.addWidget(button)
+        layout.addLayout(lite_queue_actions)
+
         self.lite_count = QLabel()
         self.lite_count.setObjectName("muted")
         self.lite_count.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1159,6 +1172,27 @@ class MainWindow(QMainWindow):
         )
         self._update_queue_actions()
         self._refresh_lite_list()
+        self._update_lite_queue_actions()
+
+    def _on_lite_current_row_changed(self, row: int) -> None:
+        if row != self.image_list.currentRow():
+            self.image_list.setCurrentRow(row)
+        self._update_lite_queue_actions()
+
+    def _update_lite_queue_actions(self, _row: int = -1) -> None:
+        has_items = self.image_list.count() > 0
+        self.lite_remove_button.setVisible(has_items)
+        self.lite_clear_button.setVisible(has_items)
+        self.lite_remove_button.setEnabled(
+            not self._busy and 0 <= self.lite_list.currentRow() < self.image_list.count()
+        )
+        self.lite_clear_button.setEnabled(not self._busy and has_items)
+
+    def _remove_lite_selected(self) -> None:
+        row = self.lite_list.currentRow()
+        if 0 <= row < self.image_list.count():
+            self.image_list.setCurrentRow(row)
+            self.remove_selected()
 
     def _lite_icon(self, path: str) -> QIcon:
         try:
@@ -1185,11 +1219,12 @@ class MainWindow(QMainWindow):
         paths = [self.image_list.item(row).data(Qt.ItemDataRole.UserRole) for row in range(count)]
         current = [self.lite_list.item(row).data(Qt.ItemDataRole.UserRole) for row in range(self.lite_list.count())]
         if paths != current:
-            self.lite_list.clear()
-            for path in paths:
-                item = QListWidgetItem("")
-                item.setData(Qt.ItemDataRole.UserRole, path)
-                self.lite_list.addItem(item)
+            with QSignalBlocker(self.lite_list):
+                self.lite_list.clear()
+                for path in paths:
+                    item = QListWidgetItem("")
+                    item.setData(Qt.ItemDataRole.UserRole, path)
+                    self.lite_list.addItem(item)
         for row in range(count):
             source = self.image_list.item(row)
             target = self.lite_list.item(row)
@@ -1202,6 +1237,8 @@ class MainWindow(QMainWindow):
             target.setText(f"{Path(paths[row]).name}\n{status}")
             target.setToolTip(source.toolTip())
             target.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.lite_list.setCurrentRow(self.image_list.currentRow())
+        self._update_lite_queue_actions()
 
     def preload_model(self) -> None:
         if model_loaded() or (self.model_loader is not None and self.model_loader.isRunning()):
@@ -1427,6 +1464,7 @@ class MainWindow(QMainWindow):
             f"QFrame#liteEngine {{ background: {palette['panel_alt']}; border: 1px solid {palette['primary']}; border-radius: 10px; }}"
             f"QListWidget#liteList {{ background: {palette['panel_alt']}; border: 2px dashed {palette['primary']}; border-radius: 16px; padding: 8px; }}"
             f"QListWidget#liteList::item {{ border: 0; background: transparent; color: {palette['text']}; }}"
+            f"QListWidget#liteList::item:selected {{ background: {palette['preview']}; border-radius: 6px; }}"
             f"QComboBox#liteEngineCombo {{ background: transparent; border: 0; font-weight: 700; }}"
             f"QFrame#panel, QFrame#settings {{ background: {palette['panel']}; border: 1px solid {palette['border']}; border-radius: 14px; }}"
             f"QListWidget {{ background: {palette['panel_alt']}; color: {palette['text']}; border: 1px solid {palette['border']}; border-radius: 8px; padding: 4px; selection-background-color: {palette['preview']}; selection-color: {palette['text']}; }}"
@@ -1540,7 +1578,9 @@ class MainWindow(QMainWindow):
         if row >= 0:
             self.image_list.takeItem(row)
             self.queue_count.setText(f"{self.image_list.count()} / {MAX_BATCH_SIZE}")
-            if not self.image_list.count():
+            if self.image_list.count():
+                self.image_list.setCurrentRow(min(row, self.image_list.count() - 1))
+            else:
                 self.clear_preview()
             self._update_queue_state()
 
@@ -1776,6 +1816,8 @@ class MainWindow(QMainWindow):
         self.lite_start.setEnabled(not busy)
         self.lite_drop.setEnabled(not busy)
         self.lite_add.setEnabled(not busy)
+        self.lite_list.setEnabled(not busy)
+        self._update_lite_queue_actions()
         self.format_choice.setEnabled(not busy)
         self.output_path.setEnabled(not busy)
         self._update_quality_enabled()
