@@ -82,6 +82,9 @@ BACKGROUND_KEYS = {WHITE: "white", BLACK: "black", None: "transparent"}
 LITE_ENGINE_LABELS = ("Lokaal", "Cloud", "Runware")
 # The three most recent releases, newest first. Update this with every release.
 RECENT_UPDATES = (
+    ("1.3.6", (
+        "In Lite-modus kun je een geselecteerde foto verwijderen of de volledige wachtrij wissen.",
+    )),
     ("1.3.5", (
         "De lokale achtergrondmodel wordt pas geladen wanneer je Lokaal kiest of een lokale batch start.",
         "Het venster verschijnt vóór achtergrondtaken starten; de Runware-SDK wordt op lage prioriteit geladen.",
