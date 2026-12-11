@@ -137,13 +137,20 @@ def test_erase_preview_and_save_keep_erased_area_transparent(tmp_path):
 def test_save_cutout_writes_new_file_each_time(tmp_path):
     cutout = Image.new("RGBA", (10, 10), (10, 20, 30, 255))
     source = tmp_path / "photo.jpg"
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    existing = output_dir / "photo_white.png"
+    existing.write_bytes(b"keep")
 
-    first = save_cutout(cutout, source, tmp_path / "out", "PNG", WHITE)
-    second = save_cutout(cutout, source, tmp_path / "out", "PNG", WHITE)
+    first = save_cutout(cutout, source, output_dir, "PNG", WHITE)
+    second = save_cutout(cutout, source, output_dir, "PNG", WHITE)
 
-    assert first.name == "photo_white.png"
-    assert second != first
+    assert first.name == "photo_white_2.png"
+    assert second.name == "photo_white_3.png"
+    assert first.parent == output_dir.resolve()
+    assert second.parent == output_dir.resolve()
     assert first.exists() and second.exists()
+    assert existing.read_bytes() == b"keep"
 
 
 def test_save_cutout_rejects_jpeg_with_transparent_background(tmp_path):

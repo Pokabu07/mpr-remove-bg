@@ -104,6 +104,45 @@ def test_process_file_preserves_transparency_as_png(tmp_path):
         assert result.getpixel((0, 0))[3] == 0
 
 
+def test_process_file_applies_exif_orientation_only_when_requested(tmp_path):
+    source_path = tmp_path / "oriented.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (3, 2), (25, 55, 95)).save(source_path, exif=exif)
+    observed_sizes = []
+
+    def fake_remove(image, session, **kwargs):
+        observed_sizes.append(image.size)
+        result = image.copy()
+        result.putalpha(Image.new("L", image.size, 255))
+        return result
+
+    unrotated = process_file(
+        source_path,
+        tmp_path / "unrotated",
+        object(),
+        "PNG",
+        fake_remove,
+    )
+    rotated = process_file(
+        source_path,
+        tmp_path / "rotated",
+        object(),
+        "PNG",
+        fake_remove,
+        auto_orient=True,
+    )
+
+    assert observed_sizes == [(3, 2), (2, 3)]
+    with Image.open(unrotated) as output:
+        assert output.size == (3, 2)
+    with Image.open(rotated) as output:
+        assert output.size == (2, 3)
+    assert source_path.exists()
+    with Image.open(source_path) as original:
+        assert original.size == (3, 2)
+
+
 def test_make_preview_returns_background_composite_without_saving(tmp_path):
     source_path = tmp_path / "part.png"
     Image.new("RGB", (2, 1), (25, 55, 95)).save(source_path)

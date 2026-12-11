@@ -4,10 +4,21 @@ The version lives in one place: `__version__` in `src/white_background_batch/__i
 `pyproject.toml`, which a test keeps in sync). It is shown in the window title, in the footer of the app, in the
 installer and in the error log. Bump it, then add an entry here, before building a new installer.
 
-## 1.3.5
+## 1.3.7
+
+- Lite mode now displays the selected output folder and lets you change it without leaving Lite mode. The app verifies the folder is writable before processing and locks the destination during a batch.
+- Output files are created without overwriting existing names; save errors are reported as failures.
+- EXIF rotation is now optional and off by default in Lite and full mode.
+- The Runware reachability indicator starts green and turns red only after three consecutive failed checks; the orange checking state is removed.
+- Lite branding and spacing are improved, the full-mode model label is shortened to “Model”, and the Modal selector is temporarily hidden.
+- If an automatic update fails, the user can open the release ZIP download in a browser.
+
+## 1.3.6
 
 - Lite mode now lets you remove a selected photo or clear the whole queue.
 - Selecting a thumbnail keeps the preview selection in sync.
+
+## 1.3.5
 
 - The main window appears before background startup work begins, and the Runware SDK is preloaded at low priority.
 - The local segmentation model is loaded on demand when **Lokaal** is selected or a local batch starts.

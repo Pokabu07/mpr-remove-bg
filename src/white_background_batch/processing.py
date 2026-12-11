@@ -6,6 +6,17 @@ from PIL import Image, ImageChops, ImageOps
 from .processor import BLACK, DEFAULT_SHADOW_CUTOFF, WHITE, composite_on_background, crop_to_foreground
 
 
+def prepare_output_directory(output_dir: Path | str) -> Path:
+    directory_text = str(output_dir).strip()
+    if not directory_text:
+        raise ValueError("Kies eerst een uitvoermap.")
+    directory = Path(directory_text).expanduser().resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    if not directory.is_dir():
+        raise NotADirectoryError(f"De uitvoermap is geen map: {directory}")
+    return directory
+
+
 def unique_output_path(
     source: Path,
     output_dir: Path,
@@ -42,6 +53,7 @@ def remove_to_cutout(
     source_path: Path,
     session: object,
     remove_background: Callable[..., Image.Image] | None = None,
+    auto_orient: bool = False,
 ) -> Image.Image:
     if remove_background is None:
         from rembg import remove
@@ -49,7 +61,8 @@ def remove_to_cutout(
         remove_background = remove
 
     with Image.open(source_path) as opened_image:
-        source = ImageOps.exif_transpose(opened_image).convert("RGBA")
+        oriented = ImageOps.exif_transpose(opened_image) if auto_orient else opened_image
+        source = oriented.convert("RGBA")
     source_alpha = source.getchannel("A")
     cutout = remove_background(source, session=session, putalpha=True).convert("RGBA")
     if source_alpha.getextrema()[0] < 255:
@@ -75,8 +88,9 @@ def make_preview(
     shadow_cutoff: int = DEFAULT_SHADOW_CUTOFF,
     background_color: tuple[int, int, int] | None = WHITE,
     auto_crop: bool = False,
+    auto_orient: bool = False,
 ) -> Image.Image:
-    cutout = remove_to_cutout(source_path, session, remove_background)
+    cutout = remove_to_cutout(source_path, session, remove_background, auto_orient)
     return compose_preview(cutout, background_color, auto_crop, shadow_cutoff)
 
 
@@ -98,7 +112,7 @@ def save_cutout(
     jpeg_quality: int = 92,
 ) -> Path:
     validate_export(image_format, background_color)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir = prepare_output_directory(output_dir)
     result = compose_preview(cutout, background_color, auto_crop, shadow_cutoff)
 
     if background_color == BLACK:
@@ -107,13 +121,34 @@ def save_cutout(
         background_name = "white"
     else:
         background_name = "transparent"
-    output_path = unique_output_path(source_path, output_dir, image_format, background_name)
     if image_format == "JPEG":
         save_options = {"quality": jpeg_quality, "optimize": True, "subsampling": 0}
     else:
         save_options = {"compress_level": 1}
-    result.save(output_path, format=image_format, **save_options)
-    return output_path
+
+    extension = ".png" if image_format == "PNG" else ".jpg"
+    base = output_dir / f"{source_path.stem}_{background_name}{extension}"
+    suffix = 1
+    while True:
+        output_path = base if suffix == 1 else base.with_name(f"{base.stem}_{suffix}{base.suffix}")
+        try:
+            output_file = output_path.open("xb")
+        except FileExistsError:
+            suffix += 1
+            continue
+        try:
+            with output_file:
+                result.save(output_file, format=image_format, **save_options)
+        except Exception as error:
+            try:
+                output_path.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                raise OSError(
+                    f"Opslaan is mislukt en het onvolledige bestand kon niet worden verwijderd: "
+                    f"{output_path} ({cleanup_error})"
+                ) from error
+            raise
+        return output_path
 
 
 def process_file(
@@ -126,6 +161,7 @@ def process_file(
     background_color: tuple[int, int, int] | None = WHITE,
     auto_crop: bool = False,
     jpeg_quality: int = 92,
+    auto_orient: bool = False,
 ) -> Path:
     validate_export(image_format, background_color)
 
@@ -134,7 +170,7 @@ def process_file(
 
         remove_background = remove
 
-    cutout = remove_to_cutout(source_path, session, remove_background)
+    cutout = remove_to_cutout(source_path, session, remove_background, auto_orient)
     return save_cutout(
         cutout,
         source_path,

@@ -15,6 +15,7 @@ def test_settings_are_remembered_for_the_next_start(tmp_path):
     first.background_choice.setCurrentData(BLACK)
     first.format_choice.setCurrentData("PNG")
     first.auto_crop_choice.setChecked(True)
+    first.auto_orient_choice.setChecked(True)
     first.quality_slider.setValue(75)
     first.apply_theme("light")
 
@@ -24,6 +25,7 @@ def test_settings_are_remembered_for_the_next_start(tmp_path):
     assert second.background_choice.currentData() == BLACK
     assert second.format_choice.currentData() == "PNG"
     assert second.auto_crop_choice.isChecked() is True
+    assert second.auto_orient_choice.isChecked() is True
     assert second.quality_slider.value() == 75
     assert second.theme_name == "light"
 
@@ -42,6 +44,7 @@ def test_first_start_uses_the_defaults():
     window = _window()
 
     assert window.auto_crop_choice.isChecked() is False
+    assert window.auto_orient_choice.isChecked() is False
     assert window.quality_slider.value() == 92
     assert window.theme_name == "dark"
 

@@ -293,14 +293,17 @@ def warm_up() -> None:
         pass
 
 
-def request_mask(source_path: Path, remover: Any) -> bytes:
+def request_mask(source_path: Path, remover: Any, auto_orient: bool = False) -> bytes:
     """Upload the original file and return the foreground mask computed in the cloud."""
+    if auto_orient:
+        return remover.remove.remote(source_path.read_bytes(), auto_orient=True)
     return remover.remove.remote(source_path.read_bytes())
 
 
-def apply_mask(source_path: Path, mask_png: bytes) -> Image.Image:
+def apply_mask(source_path: Path, mask_png: bytes, auto_orient: bool = False) -> Image.Image:
     with Image.open(BytesIO(mask_png)) as opened_mask:
         mask = opened_mask.convert("L")
     with Image.open(source_path) as opened_image:
-        source = ImageOps.exif_transpose(opened_image).convert("RGBA")
+        source_image = ImageOps.exif_transpose(opened_image) if auto_orient else opened_image
+        source = source_image.convert("RGBA")
     return cutout_from_mask(source, mask)

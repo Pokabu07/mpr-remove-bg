@@ -61,7 +61,7 @@ def test_background_startup_does_not_preload_local_model(monkeypatch):
     started = []
     for method_name in (
         "preload_runware_sdk",
-        "start_cloud_status_monitor",
+        "start_runware_status_monitor",
         "preload_model",
         "check_for_updates",
     ):
@@ -71,7 +71,7 @@ def test_background_startup_does_not_preload_local_model(monkeypatch):
 
     assert started == [
         "preload_runware_sdk",
-        "start_cloud_status_monitor",
+        "start_runware_status_monitor",
         "check_for_updates",
     ]
 
@@ -113,6 +113,46 @@ def test_available_update_is_prompted_at_startup(choice, should_start_update, mo
     assert "1.3.4" in window.update_label.text()
 
 
+@pytest.mark.parametrize(
+    ("choice", "should_open_zip"),
+    [
+        (QMessageBox.StandardButton.Yes, True),
+        (QMessageBox.StandardButton.No, False),
+    ],
+)
+def test_failed_automatic_update_offers_manual_zip_download(choice, should_open_zip, monkeypatch):
+    import white_background_batch.app as app_module
+
+    QApplication.instance() or QApplication([])
+    window = MainWindow()
+    window._update_info = UpdateInfo(version="1.3.7", url="https://example.test/update.zip")
+    prompts = []
+    opened_urls = []
+
+    def prompt(*args):
+        prompts.append(args)
+        return choice
+
+    monkeypatch.setattr(QMessageBox, "question", prompt)
+    monkeypatch.setattr(
+        app_module,
+        "QDesktopServices",
+        SimpleNamespace(openUrl=lambda url: opened_urls.append(url.toString()) or True),
+    )
+
+    window.on_update_failed("network error")
+
+    assert prompts
+    assert prompts[0][1] == "Automatische update mislukt"
+    assert "1.3.7" in prompts[0][2]
+    assert "network error" in prompts[0][2]
+    assert opened_urls == (["https://example.test/update.zip"] if should_open_zip else [])
+    if should_open_zip:
+        assert "browser" in window.update_label.text()
+    else:
+        assert "mislukt" in window.update_label.text()
+
+
 def test_version_click_shows_current_release_in_recent_updates(monkeypatch):
     QApplication.instance() or QApplication([])
     window = MainWindow()
@@ -123,10 +163,12 @@ def test_version_click_shows_current_release_in_recent_updates(monkeypatch):
 
     assert messages
     assert messages[0].startswith(f"Versie {__version__}\n")
+    assert "uitvoermap" in messages[0]
+    assert "drie controles achter elkaar mislukken" in messages[0]
     assert "Runware verwerkt maximaal vijf afbeeldingen tegelijk" in messages[0]
     assert "volledige update automatisch" in messages[0]
-    assert "Versie 1.3.3" in messages[0]
-    assert "Versie 1.3.2" not in messages[0]
+    assert "Versie 1.3.5" in messages[0]
+    assert "Versie 1.3.4" not in messages[0]
 
 
 def test_queue_accepts_one_hundred_photos_and_no_more(tmp_path):
@@ -169,6 +211,7 @@ def test_batch_removes_exact_pixel_duplicates_before_processing(tmp_path, monkey
     class WorkerStub:
         def __init__(self, sources, *_args, **_kwargs):
             self.sources = sources
+            self.output_dir = _args[0]
             self.state_changed = SignalStub()
             self.model_progress = SignalStub()
             self.item_started = SignalStub()
@@ -186,6 +229,7 @@ def test_batch_removes_exact_pixel_duplicates_before_processing(tmp_path, monkey
     window.start_batch()
 
     assert window.worker.sources == [original, distinct]
+    assert window.worker.output_dir == (tmp_path / "output").resolve()
     assert window.worker.started
     assert window.image_list.count() == 2
     assert window.queue_count.text() == "2 / 100"
@@ -212,7 +256,8 @@ def test_failed_photos_are_written_to_the_log(tmp_path, monkeypatch, clean_loggi
     source = tmp_path / "kapot.png"
     Image.new("RGB", (4, 4)).save(source)
 
-    def boom(path, remover):
+    def boom(path, remover, auto_orient=False):
+        assert auto_orient is False
         raise RuntimeError("serverfout")
 
     monkeypatch.setattr(cloud, "get_remover", lambda: object())
@@ -363,7 +408,8 @@ def test_runware_batch_processes_five_photos_concurrently(tmp_path, monkeypatch)
     started = 0
     lock = threading.Lock()
 
-    def fake_remove(source, model_key=None):
+    def fake_remove(source, model_key=None, auto_orient=False):
+        assert auto_orient is False
         nonlocal active, peak, started
         with lock:
             started += 1

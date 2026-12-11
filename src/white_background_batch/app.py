@@ -11,8 +11,8 @@ import time
 from hashlib import sha256
 from pathlib import Path
 from PIL import Image, ImageOps
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSettings, QSignalBlocker, QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QColor, QCursor, QDragEnterEvent, QDropEvent, QFont, QIcon, QImage, QImageReader, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QPalette, QResizeEvent, QShortcut, QShowEvent, QWheelEvent
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSettings, QSignalBlocker, QSize, QUrl, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QCloseEvent, QColor, QCursor, QDesktopServices, QDragEnterEvent, QDropEvent, QFont, QIcon, QImage, QImageReader, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QPalette, QResizeEvent, QShortcut, QShowEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -45,24 +45,17 @@ from PySide6.QtWidgets import (
 )
 
 from .pong import PongDialog
-from .processing import save_cutout
+from .processing import prepare_output_directory, save_cutout
 from .restore import RestoreEditor, load_source_rgba
 from . import __version__
 from .updater import UpdateChecker, UpdateDownloader, UpdateInfo, install_and_restart, mark_update_healthy
 from .app_log import log, setup_logging, support_log_text
-from .cloud import (
-    CloudServerStatus,
-    KEEP_WARM_SECONDS,
-    LegacyRunwareKeyCleanupError,
-    load_runware_api_key,
-    remove_runware_api_key,
-    save_runware_api_key,
-)
+from .cloud import LegacyRunwareKeyCleanupError, load_runware_api_key, remove_runware_api_key, save_runware_api_key
 from .worker import (
     BatchWorker,
-    CloudStatusWorker,
     ModelLoadWorker,
     RunwareSdkLoadWorker,
+    RunwareStatusWorker,
     local_only_ram_gib,
     model_loaded,
     release_model,
@@ -77,11 +70,18 @@ from .user_preferences import get_runware_model, set_runware_model
 SUPPORTED_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 MAX_BATCH_SIZE = 100
 CLOUD_WARM_UP_INTERVAL_SECONDS = 20
+RUNWARE_OFFLINE_FAILURE_THRESHOLD = 3
 RECOMMENDED_JPEG_QUALITY = 92
 BACKGROUND_KEYS = {WHITE: "white", BLACK: "black", None: "transparent"}
-LITE_ENGINE_LABELS = ("Lokaal", "Cloud", "Runware")
+LITE_ENGINE_LABELS = ("Lokaal", "Runware")
 # The three most recent releases, newest first. Update this with every release.
 RECENT_UPDATES = (
+    ("1.3.7", (
+        "Lite-modus toont de uitvoermap en laat je die direct wijzigen.",
+        "EXIF-draaien is optioneel; het opslaan wordt gecontroleerd en mislukkingen worden duidelijk gemeld.",
+        "Runware blijft groen totdat drie controles achter elkaar mislukken; mislukte updates bieden de ZIP-download aan.",
+        "De Lite-weergave en modelnaam zijn bijgewerkt; de Modal-keuze is tijdelijk verborgen.",
+    )),
     ("1.3.6", (
         "In Lite-modus kun je een geselecteerde foto verwijderen of de volledige wachtrij wissen.",
     )),
@@ -91,12 +91,7 @@ RECENT_UPDATES = (
         "Dubbele afbeeldingen worden vóór verwerking uit de wachtrij verwijderd.",
         "Runware verwerkt maximaal vijf afbeeldingen tegelijk.",
     )),
-    ("1.3.4", (
-        "Diagnostiek delen is verwijderd; de app verstuurt geen diagnostische rapporten meer.",
-        "Je kunt je eigen Runware API-sleutel beheren vanuit de knop API-sleutels; de sleutel wordt voor je Windows-account versleuteld opgeslagen.",
-        "Als Runware een API-sleutel afwijst, stopt de app de resterende wachtrij en vertelt hoe je lokaal verder kunt.",
-        "Een opgeschoonde, bewerkbare logboek-export helpt bij ondersteuning zonder foto's of namen te delen.",
-    )),
+
     ("1.3.3", (
         "Bij het starten verschijnt nu een melding als er een update beschikbaar is.",
         "Als een kleine patch niet beschikbaar is, wordt de volledige update automatisch geïnstalleerd en start de app opnieuw.",
@@ -116,10 +111,11 @@ THEME_MODES = {
 }
 
 
-def _decoded_image_digest(path: Path) -> bytes:
+def _decoded_image_digest(path: Path, auto_orient: bool = False) -> bytes:
     digest = sha256()
     with Image.open(path) as opened_image:
-        image = ImageOps.exif_transpose(opened_image).convert("RGBA")
+        source = ImageOps.exif_transpose(opened_image) if auto_orient else opened_image
+        image = source.convert("RGBA")
 
     try:
         digest.update(image.width.to_bytes(8, "big"))
@@ -457,11 +453,12 @@ class MainWindow(QMainWindow):
         self._cutout_dir = Path(tempfile.mkdtemp(prefix="mpr-cutouts-"))
         self._busy = False
         self._last_cloud_warm_up = float("-inf")
-        self._cloud_status_worker: CloudStatusWorker | None = None
-        self._cloud_server_status: CloudServerStatus | None = None
-        self._cloud_status_error: str | None = None
-        self._last_cloud_status_error: str | None = None
-        self._cloud_status_monitor_started = False
+        self._batch_output_dir: Path | None = None
+        self._runware_status_worker: RunwareStatusWorker | None = None
+        self._runware_status_online = True
+        self._runware_status_failures = 0
+        self._runware_status_error: str | None = None
+        self._runware_status_monitor_started = False
         self.theme_name = "dark"
         self._settings = _app_settings()
         self._restoring_settings = True
@@ -485,12 +482,9 @@ class MainWindow(QMainWindow):
         self._restore_settings()
         self._fitted = False
         self.setMinimumSize(QSize(857, 480))
-        self._cloud_status_poll_timer = QTimer(self)
-        self._cloud_status_poll_timer.setInterval(5_000)
-        self._cloud_status_poll_timer.timeout.connect(self._check_cloud_status)
-        self._cloud_status_display_timer = QTimer(self)
-        self._cloud_status_display_timer.setInterval(1_000)
-        self._cloud_status_display_timer.timeout.connect(self._render_cloud_status)
+        self._runware_status_poll_timer = QTimer(self)
+        self._runware_status_poll_timer.setInterval(30_000)
+        self._runware_status_poll_timer.timeout.connect(self._check_runware_status)
 
     def _restore_settings(self) -> None:
         # The cloud choice is deliberately not remembered: it must be switched on again every time.
@@ -520,6 +514,7 @@ class MainWindow(QMainWindow):
             if image_format in {"JPEG", "PNG"}:
                 self.format_choice.setCurrentData(image_format)
             self.auto_crop_choice.setChecked(settings.value("options/auto_crop", False, type=bool))
+            self.auto_orient_choice.setChecked(settings.value("options/auto_orient", False, type=bool))
             quality = settings.value("options/jpeg_quality", RECOMMENDED_JPEG_QUALITY, type=int)
             self.quality_slider.setValue(max(0, min(100, quality)))
             theme = settings.value("options/theme", "", type=str)
@@ -530,6 +525,8 @@ class MainWindow(QMainWindow):
         self.background_choice.changed.connect(self._save_settings)
         self.format_choice.changed.connect(self._save_settings)
         self.auto_crop_choice.toggled.connect(self._save_settings)
+        self.auto_orient_choice.toggled.connect(self._save_settings)
+        self.auto_orient_choice.toggled.connect(self._on_orientation_toggled)
         self.quality_slider.valueChanged.connect(self._save_settings)
         self.output_path.textChanged.connect(self._save_settings)
 
@@ -541,6 +538,7 @@ class MainWindow(QMainWindow):
         settings.setValue("options/background", BACKGROUND_KEYS.get(self.background_choice.currentData(), "white"))
         settings.setValue("options/format", self.format_choice.currentData())
         settings.setValue("options/auto_crop", self.auto_crop_choice.isChecked())
+        settings.setValue("options/auto_orient", self.auto_orient_choice.isChecked())
         settings.setValue("options/jpeg_quality", self.quality_slider.value())
         settings.setValue("options/theme", self.theme_name)
         settings.sync()
@@ -621,6 +619,20 @@ class MainWindow(QMainWindow):
         queue_heading.addWidget(self.queue_count, 0, Qt.AlignmentFlag.AlignVCenter)
         queue_layout.addLayout(queue_heading)
 
+        queue_actions = QHBoxLayout()
+        queue_actions.setContentsMargins(0, 0, 0, 0)
+        queue_actions.setSpacing(8)
+        self.remove_button = QPushButton("Selectie verwijderen")
+        self.remove_button.setObjectName("queueAction")
+        self.remove_button.clicked.connect(self.remove_selected)
+        self.clear_button = QPushButton("Wachtrij wissen")
+        self.clear_button.setObjectName("queueAction")
+        self.clear_button.clicked.connect(self.clear_queue)
+        queue_actions.addWidget(self.remove_button)
+        queue_actions.addWidget(self.clear_button)
+        queue_actions.addStretch(1)
+        queue_layout.addLayout(queue_actions)
+
         self.image_list = QListWidget()
         self.image_list.currentRowChanged.connect(self.update_preview)
         self.image_list.setAccessibleName("Fotowachtrij")
@@ -634,15 +646,6 @@ class MainWindow(QMainWindow):
         self.queue_empty.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         queue_body_layout.addWidget(self.queue_empty, 0, 0, Qt.AlignmentFlag.AlignCenter)
         queue_layout.addWidget(queue_body, 1)
-
-        queue_actions = QHBoxLayout()
-        self.remove_button = QPushButton("Selectie verwijderen")
-        self.remove_button.clicked.connect(self.remove_selected)
-        self.clear_button = QPushButton("Wachtrij wissen")
-        self.clear_button.clicked.connect(self.clear_queue)
-        queue_actions.addWidget(self.remove_button)
-        queue_actions.addWidget(self.clear_button)
-        queue_layout.addLayout(queue_actions)
         self.image_list.currentRowChanged.connect(self._update_queue_actions)
 
         preview_panel = QFrame()
@@ -760,7 +763,7 @@ class MainWindow(QMainWindow):
         options_row.addWidget(self.background_choice)
         
         # Model selector
-        self.model_label = QLabel("Runware Model")
+        self.model_label = QLabel("Model")
         self.model_label.setObjectName("fieldLabel")
         options_row.addSpacing(8)
         options_row.addWidget(self.model_label)
@@ -788,6 +791,12 @@ class MainWindow(QMainWindow):
         options_row.addSpacing(8)
         options_row.addWidget(self.auto_crop_choice)
         self.auto_crop_choice.toggled.connect(self._on_editor_settings_changed)
+        self.auto_orient_choice = QCheckBox("EXIF draaien")
+        self.auto_orient_choice.setToolTip(
+            "Draai de foto volgens de EXIF-oriëntatie die in het bestand is opgeslagen. Standaard uit."
+        )
+        options_row.addSpacing(8)
+        options_row.addWidget(self.auto_orient_choice)
         options_row.addStretch(1)
         format_label = QLabel("Formaat")
         format_label.setObjectName("fieldLabel")
@@ -823,15 +832,14 @@ class MainWindow(QMainWindow):
         self.quality_recommend_button.setToolTip("Zet de kwaliteit op de aanbevolen waarde")
         self.quality_recommend_button.clicked.connect(lambda: self.quality_slider.setValue(RECOMMENDED_JPEG_QUALITY))
         quality_row.addWidget(self.quality_recommend_button)
-        self.cloud_choice = QCheckBox("Cloud (Modal)")
+        self.cloud_choice = QCheckBox("Cloud (Modal)", central)
         self.cloud_choice.setToolTip(
             "Experimenteel: verwerk de foto's op een Modal-server. Foto's worden dan geüpload. Standaard uit; lokaal blijft privé."
         )
         if local_only_ram_gib() is not None:
             self.cloud_choice.setToolTip("Niet beschikbaar: deze computer heeft genoeg RAM om lokaal te verwerken.")
         self.cloud_choice.toggled.connect(self._on_cloud_toggled)
-        quality_row.addSpacing(8)
-        quality_row.addWidget(self.cloud_choice)
+        self.cloud_choice.hide()
         self.api_key_button = QPushButton("API-sleutels")
         self.api_key_button.setToolTip("Beheer je Runware API-sleutel.")
         self.api_key_button.clicked.connect(self.manage_api_keys)
@@ -877,11 +885,14 @@ class MainWindow(QMainWindow):
         status_row.addSpacing(12)
         status_row.addWidget(self.cost_label)
         status_row.addStretch()
-        self.cloud_status_label = QLabel("Modal-status controleren...")
-        self.cloud_status_label.setObjectName("muted")
-        self.cloud_status_label.setStyleSheet("font-weight: 600; color: #f0ad4e;")
-        self.cloud_status_label.setToolTip("De gedeelde Modal-serverstatus wordt opgevraagd.")
-        status_row.addWidget(self.cloud_status_label)
+        self.runware_status_label = QLabel("Runware: ONLINE")
+        self.runware_status_label.setObjectName("muted")
+        self.runware_status_label.setStyleSheet("font-weight: 600; color: #22c55e;")
+        self.runware_status_label.setToolTip(
+            "De status blijft groen totdat drie controles achter elkaar mislukken. "
+            "Dit controleert bereikbaarheid, niet je API-sleutel of saldo."
+        )
+        status_row.addWidget(self.runware_status_label)
         status_row.addSpacing(10)
         self.log_export_label = _ClickableLabel("Logboek exporteren")
         self.log_export_label.setObjectName("muted")
@@ -989,19 +1000,16 @@ class MainWindow(QMainWindow):
         header = QHBoxLayout(header_widget)
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(12)
-        logo = QLabel("M")
-        logo.setObjectName("liteLogo")
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        logo.setFixedSize(44, 44)
-        header.addWidget(logo)
+        self.lite_logo = QLabel()
+        self.lite_logo.setObjectName("liteLogo")
+        self.lite_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lite_logo.setFixedSize(72, 44)
+        header.addWidget(self.lite_logo)
         titles = QVBoxLayout()
         titles.setSpacing(0)
         title = QLabel("MPR Remove BG")
         title.setObjectName("liteTitle")
-        subtitle = QLabel("Achtergrond wit maken")
-        subtitle.setObjectName("muted")
         titles.addWidget(title)
-        titles.addWidget(subtitle)
         header.addLayout(titles)
         header.addStretch(1)
         self.lite_start = QPushButton("Start verwerking")
@@ -1027,6 +1035,33 @@ class MainWindow(QMainWindow):
             window_button.clicked.connect(slot)
             header.addWidget(window_button)
         layout.addWidget(header_widget)
+
+        lite_queue_toolbar = QWidget()
+        lite_queue_toolbar_layout = QHBoxLayout(lite_queue_toolbar)
+        lite_queue_toolbar_layout.setContentsMargins(0, 0, 0, 0)
+        lite_queue_toolbar_layout.setSpacing(8)
+
+        self.lite_add = QPushButton("+ Foto's toevoegen")
+        self.lite_add.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lite_add.clicked.connect(self.choose_images)
+        lite_queue_toolbar_layout.addWidget(self.lite_add)
+        lite_queue_toolbar_layout.addStretch(1)
+
+        self.lite_remove_button = QPushButton("Foto verwijderen")
+        self.lite_remove_button.setObjectName("liteQueueAction")
+        self.lite_remove_button.clicked.connect(self._remove_lite_selected)
+        lite_queue_toolbar_layout.addWidget(self.lite_remove_button)
+        self.lite_clear_button = QPushButton("Alles verwijderen")
+        self.lite_clear_button.setObjectName("liteQueueAction")
+        self.lite_clear_button.clicked.connect(self.clear_queue)
+        lite_queue_toolbar_layout.addWidget(self.lite_clear_button)
+
+        for button in (self.lite_add, self.lite_remove_button, self.lite_clear_button):
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        lite_queue_toolbar.hide()
+        self.lite_queue_toolbar = lite_queue_toolbar
+        layout.addWidget(lite_queue_toolbar)
 
         self.lite_drop = _ClickableLabel(
             "<div style='font-size:30pt; color:#ef4444;'>&#8593;</div>"
@@ -1057,27 +1092,32 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.lite_list, 1)
         self._lite_icons: dict[str, QIcon] = {}
 
-        self.lite_add = QPushButton("+ Foto's toevoegen")
-        self.lite_add.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.lite_add.clicked.connect(self.choose_images)
-        self.lite_add.hide()
-        layout.addWidget(self.lite_add)
-
-        lite_queue_actions = QHBoxLayout()
-        self.lite_remove_button = QPushButton("Foto verwijderen")
-        self.lite_remove_button.clicked.connect(self._remove_lite_selected)
-        self.lite_clear_button = QPushButton("Alles verwijderen")
-        self.lite_clear_button.clicked.connect(self.clear_queue)
-        for button in (self.lite_remove_button, self.lite_clear_button):
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.hide()
-            lite_queue_actions.addWidget(button)
-        layout.addLayout(lite_queue_actions)
-
         self.lite_count = QLabel()
         self.lite_count.setObjectName("muted")
         self.lite_count.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.lite_count)
+
+        output_location = QWidget()
+        output_location_layout = QHBoxLayout(output_location)
+        output_location_layout.setContentsMargins(0, 0, 0, 0)
+        output_location_layout.setSpacing(8)
+        output_location_label = QLabel("Opslaan in:")
+        output_location_label.setObjectName("fieldLabel")
+        self.lite_output_path_label = QLabel()
+        self.lite_output_path_label.setObjectName("muted")
+        self.lite_output_path_label.setMinimumWidth(0)
+        self.lite_output_path_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Preferred,
+        )
+        self.lite_output_choose_button = QPushButton("Map kiezen")
+        self.lite_output_choose_button.clicked.connect(self.choose_output_folder)
+        output_location_layout.addWidget(output_location_label)
+        output_location_layout.addWidget(self.lite_output_path_label, 1)
+        output_location_layout.addWidget(self.lite_output_choose_button)
+        layout.addWidget(output_location)
+        self.output_path.textChanged.connect(self._update_lite_output_location)
+        self._update_lite_output_location()
 
         engine_frame = QFrame()
         engine_frame.setObjectName("liteEngine")
@@ -1091,12 +1131,24 @@ class MainWindow(QMainWindow):
         for label in LITE_ENGINE_LABELS:
             self.lite_engine.addItem(label)
         self.lite_engine.setToolTip(
-            "Lokaal: op deze computer, gratis.\nCloud: op een Modal-server (foto's worden geüpload).\nRunware: via de Runware API."
+            "Lokaal: op deze computer, gratis.\nRunware: via de Runware API."
         )
         self.lite_engine.activated.connect(self._on_lite_engine_chosen)
+        self.lite_auto_orient_choice = QCheckBox("EXIF draaien")
+        self.lite_auto_orient_choice.setToolTip(
+            "Pas de camera-oriëntatie uit de EXIF-metadata toe op voorbeelden en uitvoer."
+        )
+        self.lite_auto_orient_choice.toggled.connect(self.auto_orient_choice.setChecked)
+        self.auto_orient_choice.toggled.connect(self.lite_auto_orient_choice.setChecked)
         engine_row.addWidget(engine_label)
         engine_row.addWidget(self.lite_engine, 1)
-        layout.addWidget(engine_frame)
+        engine_row.addWidget(self.lite_auto_orient_choice)
+        engine_container = QWidget()
+        engine_container_layout = QHBoxLayout(engine_container)
+        engine_container_layout.setContentsMargins(32, 24, 32, 26)
+        engine_container_layout.setSpacing(0)
+        engine_container_layout.addWidget(engine_frame)
+        layout.addWidget(engine_container)
 
         self._lite_root = layout
         # Keep the lite engine dropdown in step with the full view's Cloud and model controls.
@@ -1140,9 +1192,19 @@ class MainWindow(QMainWindow):
             if not frameless:
                 self._apply_native_title_bar()
 
+    def _update_lite_output_location(self, _text: str = "") -> None:
+        raw_path = self.output_path.text().strip()
+        if not raw_path:
+            self.lite_output_path_label.setText("Geen uitvoermap ingesteld")
+            self.lite_output_path_label.setToolTip("")
+            return
+        path = Path(raw_path).expanduser()
+        self.lite_output_path_label.setText(path.name or str(path))
+        self.lite_output_path_label.setToolTip(str(path))
+
     def _on_lite_engine_chosen(self, index: int) -> None:
         engine = LITE_ENGINE_LABELS[index]
-        self.cloud_choice.setChecked(engine == "Cloud")
+        self.cloud_choice.setChecked(False)
         if engine == "Lokaal":
             local_index = self.model_choice.findData("rembg_local")
             if self.model_choice.currentIndex() == local_index:
@@ -1155,8 +1217,9 @@ class MainWindow(QMainWindow):
 
     def _sync_lite_engine(self, *_: object) -> None:
         if self.cloud_choice.isChecked():
-            label = "Cloud"
-        elif self.model_choice.currentData() not in (None, "rembg_local"):
+            self.lite_engine.setCurrentIndex(-1)
+            return
+        if self.model_choice.currentData() not in (None, "rembg_local"):
             label = "Runware"
         else:
             label = "Lokaal"
@@ -1184,6 +1247,8 @@ class MainWindow(QMainWindow):
 
     def _update_lite_queue_actions(self, _row: int = -1) -> None:
         has_items = self.image_list.count() > 0
+        self.lite_queue_toolbar.setVisible(has_items)
+        self.lite_add.setVisible(has_items)
         self.lite_remove_button.setVisible(has_items)
         self.lite_clear_button.setVisible(has_items)
         self.lite_remove_button.setEnabled(
@@ -1197,15 +1262,15 @@ class MainWindow(QMainWindow):
             self.image_list.setCurrentRow(row)
             self.remove_selected()
 
-    def _lite_icon(self, path: str) -> QIcon:
+    def _lite_icon(self, path: str, auto_orient: bool = False) -> QIcon:
         try:
-            key = f"{path}|{Path(path).stat().st_mtime_ns}"
+            key = f"{path}|{Path(path).stat().st_mtime_ns}|{auto_orient}"
         except OSError:
             return QIcon()
         icon = self._lite_icons.get(key)
         if icon is None:
             reader = QImageReader(path)
-            reader.setAutoTransform(True)
+            reader.setAutoTransform(auto_orient)
             size = reader.size()
             if size.isValid():
                 reader.setScaledSize(size.scaled(192, 192, Qt.AspectRatioMode.KeepAspectRatio))
@@ -1231,17 +1296,31 @@ class MainWindow(QMainWindow):
         for row in range(count):
             source = self.image_list.item(row)
             target = self.lite_list.item(row)
+            auto_orient = self._orientation_for_item(source)
             output = source.data(Qt.ItemDataRole.UserRole + 1)
             shown = output if output and Path(output).exists() else paths[row]
-            if target.data(Qt.ItemDataRole.UserRole + 1) != shown:
-                target.setIcon(self._lite_icon(shown))
+            if (
+                target.data(Qt.ItemDataRole.UserRole + 1) != shown
+                or target.data(Qt.ItemDataRole.UserRole + 2) != auto_orient
+            ):
+                target.setIcon(self._lite_icon(shown, auto_orient))
                 target.setData(Qt.ItemDataRole.UserRole + 1, shown)
+                target.setData(Qt.ItemDataRole.UserRole + 2, auto_orient)
             status = source.text().split("   ·   ", 1)[-1]
             target.setText(f"{Path(paths[row]).name}\n{status}")
             target.setToolTip(source.toolTip())
             target.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self.lite_list.setCurrentRow(self.image_list.currentRow())
         self._update_lite_queue_actions()
+
+    def _orientation_for_item(self, item: QListWidgetItem) -> bool:
+        orientation = item.data(Qt.ItemDataRole.UserRole + 3)
+        return self.auto_orient_choice.isChecked() if orientation is None else bool(orientation)
+
+    def _on_orientation_toggled(self, _checked: bool) -> None:
+        self._lite_icons.clear()
+        self._refresh_lite_list()
+        self.update_preview(self.image_list.currentRow())
 
     def preload_model(self) -> None:
         if model_loaded() or (self.model_loader is not None and self.model_loader.isRunning()):
@@ -1259,23 +1338,22 @@ class MainWindow(QMainWindow):
 
     def start_background_tasks(self) -> None:
         self.preload_runware_sdk()
-        self.start_cloud_status_monitor()
+        self.start_runware_status_monitor()
         self.check_for_updates()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.worker is not None and self.worker.isRunning():
             self.worker.cancel()
-        self._cloud_status_poll_timer.stop()
-        self._cloud_status_display_timer.stop()
+        self._runware_status_poll_timer.stop()
         workers = [
             worker
             for worker in (
                 self.worker,
                 self.model_loader,
                 self.runware_loader,
+                self._runware_status_worker,
                 self.update_checker,
                 self.update_downloader,
-                self._cloud_status_worker,
             )
             if worker is not None
         ]
@@ -1286,83 +1364,53 @@ class MainWindow(QMainWindow):
         if any(worker.isRunning() for worker in workers):
             os._exit(0)
 
-    def start_cloud_status_monitor(self) -> None:
-        if self._cloud_status_monitor_started:
+    def start_runware_status_monitor(self) -> None:
+        if self._runware_status_monitor_started:
             return
-        self._cloud_status_monitor_started = True
-        self._cloud_status_poll_timer.start()
-        self._cloud_status_display_timer.start()
-        self._check_cloud_status()
+        self._runware_status_monitor_started = True
+        self._runware_status_poll_timer.start()
+        self._check_runware_status()
 
-    def _check_cloud_status(self) -> None:
-        if self._cloud_status_worker is not None and self._cloud_status_worker.isRunning():
+    def _check_runware_status(self) -> None:
+        if self._runware_status_worker is not None and self._runware_status_worker.isRunning():
             return
-        if importlib.util.find_spec("modal") is None:
-            self._on_cloud_status_failed("Modal-client ontbreekt in deze installatie.")
-            return
-        self._cloud_status_worker = CloudStatusWorker()
-        self._cloud_status_worker.status_ready.connect(self._on_cloud_status_ready)
-        self._cloud_status_worker.status_failed.connect(self._on_cloud_status_failed)
-        self._cloud_status_worker.start()
+        self._runware_status_worker = RunwareStatusWorker()
+        self._runware_status_worker.status_ready.connect(self._on_runware_status_ready)
+        self._runware_status_worker.start()
 
-    def _on_cloud_status_ready(self, status: CloudServerStatus) -> None:
-        self._cloud_server_status = status
-        self._cloud_status_error = None
-        self._last_cloud_status_error = None
-        self._render_cloud_status()
-
-    def _on_cloud_status_failed(self, error: str) -> None:
-        self._cloud_server_status = None
-        self._cloud_status_error = error
-        if error != self._last_cloud_status_error:
-            log.warning("Modal-serverstatus kon niet worden gecontroleerd: %s", error)
-            self._last_cloud_status_error = error
-        self._render_cloud_status()
-
-    def _render_cloud_status(self) -> None:
-        status = self._cloud_server_status
-        if status is None:
-            self.cloud_status_label.setText("Modal-status: ONBEKEND")
-            self.cloud_status_label.setStyleSheet("font-weight: 600; color: #f0ad4e;")
-            if self._cloud_status_error:
-                self.cloud_status_label.setToolTip(
-                    f"De Modal-status kon niet worden gecontroleerd. Controleer internet, Modal-toegang en cloud_token.json.\n\n{self._cloud_status_error}"
-                )
-            else:
-                self.cloud_status_label.setToolTip("De gedeelde Modal-serverstatus wordt opgevraagd.")
-            return
-        if status.starting:
-            self.cloud_status_label.setText("Modal: OPSTARTEN...")
-            self.cloud_status_label.setStyleSheet("font-weight: 600; color: #f0ad4e;")
-            self.cloud_status_label.setToolTip("De Modal-container start op en laadt het model.")
-            return
-        if not status.online:
-            self.cloud_status_label.setText("Modal: OFFLINE")
-            self.cloud_status_label.setStyleSheet("font-weight: 600; color: #ef4444;")
-            self.cloud_status_label.setToolTip("Er draaien momenteel geen Modal-containers voor deze app.")
-            return
-
-        self.cloud_status_label.setStyleSheet("font-weight: 600; color: #22c55e;")
-        if status.busy:
-            self.cloud_status_label.setText("Modal: ONLINE · in gebruik")
-            self.cloud_status_label.setToolTip("Er wordt momenteel een foto verwerkt op de gedeelde Modal-server.")
-            return
-        if status.last_activity_at is None:
-            self.cloud_status_label.setText("Modal: ONLINE")
-            self.cloud_status_label.setToolTip("De Modal-server draait; de resterende warmhoudtijd is nog onbekend.")
-            return
-
-        remaining = max(0, min(KEEP_WARM_SECONDS, math.ceil(status.last_activity_at + KEEP_WARM_SECONDS - time.time())))
-        if remaining:
-            minutes, seconds = divmod(remaining, 60)
-            self.cloud_status_label.setText(f"Modal: ONLINE · uit over {minutes:02d}:{seconds:02d}")
-            self.cloud_status_label.setToolTip(
-                "De container blijft naar verwachting actief tot de warmhoudtijd verloopt. "
-                "Activiteit van andere gebruikers op deze gedeelde Modal-server verlengt de timer."
-            )
+    def _on_runware_status_ready(self, online: bool, error: str) -> None:
+        if online:
+            self._runware_status_online = True
+            self._runware_status_failures = 0
+            self._runware_status_error = None
         else:
-            self.cloud_status_label.setText("Modal: ONLINE · schaalt af...")
-            self.cloud_status_label.setToolTip("Modal is bezig de inactieve container af te schalen.")
+            self._runware_status_failures += 1
+            self._runware_status_error = error or None
+            if self._runware_status_failures >= RUNWARE_OFFLINE_FAILURE_THRESHOLD:
+                self._runware_status_online = False
+        self._render_runware_status()
+
+    def _render_runware_status(self) -> None:
+        if self._runware_status_online:
+            self.runware_status_label.setText("Runware: ONLINE")
+            self.runware_status_label.setStyleSheet("font-weight: 600; color: #22c55e;")
+            tooltip = (
+                "De status blijft groen totdat drie controles achter elkaar mislukken. "
+                "Dit controleert bereikbaarheid, niet je API-sleutel of saldo."
+            )
+            if self._runware_status_failures:
+                remaining = RUNWARE_OFFLINE_FAILURE_THRESHOLD - self._runware_status_failures
+                tooltip += f"\nMislukte controles: {self._runware_status_failures}; nog {remaining} nodig voor OFFLINE."
+                if self._runware_status_error:
+                    tooltip += f"\nLaatste fout: {self._runware_status_error}"
+            self.runware_status_label.setToolTip(tooltip)
+            return
+        self.runware_status_label.setText("Runware: OFFLINE")
+        self.runware_status_label.setStyleSheet("font-weight: 600; color: #ef4444;")
+        self.runware_status_label.setToolTip(
+            "De Runware API-server kon niet worden bereikt."
+            + (f"\n\n{self._runware_status_error}" if self._runware_status_error else "")
+        )
 
     def _apply_system_palette(self, palette: dict[str, str]) -> None:
         app = QApplication.instance()
@@ -1438,7 +1486,12 @@ class MainWindow(QMainWindow):
                 )
         self._apply_system_palette(palette)
         self.splitter.set_theme_colors(palette["background"], palette["primary"])
-        self.brand.setPixmap(self._logo_pixmap(name))
+        logo_pixmap = self._logo_pixmap(name)
+        self.brand.setPixmap(logo_pixmap)
+        if hasattr(self, "lite_logo"):
+            self.lite_logo.setPixmap(
+                logo_pixmap.scaledToHeight(36, Qt.TransformationMode.SmoothTransformation)
+            )
         self._apply_native_title_bar()
 
         self.setStyleSheet(
@@ -1458,12 +1511,13 @@ class MainWindow(QMainWindow):
             f"QPushButton#liteWindowButton {{ color: {palette['muted']}; background: transparent; border: 0; border-radius: 15px; padding: 0; font-size: 11pt; }}"
             f"QPushButton#liteWindowButton:hover {{ background: {palette['panel_alt']}; color: {palette['text']}; }}"
             f"QLabel#liteDrop {{ color: {palette['text']}; background: {palette['panel_alt']}; border: 2px dashed {palette['primary']}; border-radius: 16px; padding: 24px; }}"
-            f"QLabel#liteLogo {{ color: #ffffff; font-size: 18pt; font-weight: 800; background: {palette['primary']}; border-radius: 12px; }}"
             f"QLabel#liteTitle {{ font-size: 14pt; font-weight: 700; color: {palette['text']}; }}"
             f"QPushButton#liteStart {{ color: #ffffff; background: {palette['primary']}; border: 0; border-radius: 18px; padding: 10px 22px; font-weight: 700; }}"
             f"QPushButton#liteStart:hover {{ background: {palette['primary_hover']}; }}"
             f"QPushButton#liteStart:disabled {{ background: {palette['panel_alt']}; color: {palette['muted']}; }}"
             f"QPushButton#liteGear {{ font-size: 14pt; padding: 0; border-radius: 20px; }}"
+            f"QPushButton#liteQueueAction {{ padding: 7px 10px; font-size: 9pt; }}"
+            f"QPushButton#queueAction {{ padding: 7px 10px; font-size: 9pt; }}"
             f"QFrame#liteEngine {{ background: {palette['panel_alt']}; border: 1px solid {palette['primary']}; border-radius: 10px; }}"
             f"QListWidget#liteList {{ background: {palette['panel_alt']}; border: 2px dashed {palette['primary']}; border-radius: 16px; padding: 8px; }}"
             f"QListWidget#liteList::item {{ border: 0; background: transparent; color: {palette['text']}; }}"
@@ -1594,11 +1648,24 @@ class MainWindow(QMainWindow):
         self._update_queue_state()
 
     def choose_output_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Kies uitvoermap", self.output_path.text())
+        current_path = Path(self.output_path.text()).expanduser()
+        start_directory = current_path if current_path.is_dir() else current_path.parent
+        folder = QFileDialog.getExistingDirectory(self, "Kies uitvoermap", str(start_directory))
         if folder:
-            self.output_path.setText(folder)
+            self.output_path.setText(str(Path(folder).expanduser().resolve()))
 
-    def _remove_duplicate_queue_items(self) -> tuple[int, int]:
+    def _prepare_selected_output_dir(self) -> Path:
+        output_dir = prepare_output_directory(self.output_path.text())
+        with tempfile.NamedTemporaryFile(prefix=".mpr-write-test-", dir=output_dir):
+            pass
+        normalized_path = str(output_dir)
+        if self.output_path.text() != normalized_path:
+            self.output_path.setText(normalized_path)
+        return output_dir
+
+    def _remove_duplicate_queue_items(self, auto_orient: bool | None = None) -> tuple[int, int]:
+        if auto_orient is None:
+            auto_orient = self.auto_orient_choice.isChecked()
         seen: set[bytes] = set()
         duplicate_rows: list[int] = []
         unverified = 0
@@ -1606,7 +1673,7 @@ class MainWindow(QMainWindow):
             item = self.image_list.item(row)
             path = Path(item.data(Qt.ItemDataRole.UserRole))
             try:
-                digest = _decoded_image_digest(path)
+                digest = _decoded_image_digest(path, auto_orient)
             except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
                 unverified += 1
                 log.warning("Could not check image for duplicates (%s): %s", path.name, error)
@@ -1655,13 +1722,22 @@ class MainWindow(QMainWindow):
             self.status.setText("Voeg eerst ten minste een foto toe.")
             return
 
-        output_dir = Path(self.output_path.text()).expanduser()
-        if not self.output_path.text().strip():
-            QMessageBox.warning(self, "Kies een uitvoermap", "Kies waar de verwerkte foto's moeten worden opgeslagen.")
+        try:
+            output_dir = self._prepare_selected_output_dir()
+        except (OSError, RuntimeError, ValueError) as error:
+            QMessageBox.warning(
+                self,
+                "Uitvoermap niet beschikbaar",
+                f"Kan niet opslaan in de geselecteerde map:\n{self.output_path.text()}\n\n{error}",
+            )
             return
 
-        self._remove_duplicate_queue_items()
+        auto_orient = self.auto_orient_choice.isChecked()
+        self._remove_duplicate_queue_items(auto_orient)
         sources = [Path(self.image_list.item(row).data(Qt.ItemDataRole.UserRole)) for row in range(self.image_list.count())]
+        for row in range(self.image_list.count()):
+            self.image_list.item(row).setData(Qt.ItemDataRole.UserRole + 3, auto_orient)
+        self._refresh_lite_list()
         background_color = self.background_choice.currentData()
         image_format = self.format_choice.currentData()
         
@@ -1682,6 +1758,8 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, len(sources))
         self.progress.setValue(0)
         self.status.setText("Cloud verwerking starten..." if use_cloud else "Lokale achtergrondverwijdering starten...")
+        self.status.setToolTip(f"Uitvoer wordt opgeslagen in: {output_dir}")
+        self._batch_output_dir = output_dir
         self._set_busy(True)
         self.worker = BatchWorker(
             sources,
@@ -1693,6 +1771,7 @@ class MainWindow(QMainWindow):
             self.quality_slider.value(),
             use_cloud=use_cloud,
             model_key=model_key,
+            auto_orient=auto_orient,
         )
         self.worker.state_changed.connect(self.on_worker_state_changed)
         self.worker.model_progress.connect(self.on_model_progress)
@@ -1782,6 +1861,8 @@ class MainWindow(QMainWindow):
             if authentication_error
             else f"Klaar: {succeeded} verwerkt, {failed} mislukt."
         )
+        if self._batch_output_dir is not None:
+            self.status.setToolTip(f"Uitvoermap: {self._batch_output_dir}")
         if authentication_error:
             QMessageBox.warning(
                 self,
@@ -1808,12 +1889,15 @@ class MainWindow(QMainWindow):
             self.remove_button,
             self.clear_button,
             self.browse_button,
+            self.lite_output_choose_button,
             self.image_list,
             self.api_key_button,
         ):
             widget.setEnabled(not busy)
         self.background_choice.setEnabled(not busy)
         self.auto_crop_choice.setEnabled(not busy)
+        self.auto_orient_choice.setEnabled(not busy)
+        self.lite_auto_orient_choice.setEnabled(not busy)
         self.cloud_choice.setEnabled(not busy)
         self.lite_engine.setEnabled(not busy)
         self.lite_start.setEnabled(not busy)
@@ -1947,9 +2031,10 @@ class MainWindow(QMainWindow):
             return
         item = self.image_list.item(row)
         source_path = Path(item.data(Qt.ItemDataRole.UserRole))
+        auto_orient = self._orientation_for_item(item)
         output_path = item.data(Qt.ItemDataRole.UserRole + 1)
         self.preview_status.setText(source_path.name)
-        self._show_image(self.source_preview[1], source_path)
+        self._show_image(self.source_preview[1], source_path, auto_orient=auto_orient)
         if self._editor is not None and self._editor_source == source_path:
             self._render_editor()
             self._update_editor_controls()
@@ -1957,7 +2042,7 @@ class MainWindow(QMainWindow):
         self._clear_editor()
         cutout_path = item.data(Qt.ItemDataRole.UserRole + 2)
         if cutout_path and Path(cutout_path).exists():
-            self._open_editor(source_path, Path(cutout_path))
+            self._open_editor(source_path, Path(cutout_path), auto_orient)
             return
         if output_path and Path(output_path).exists():
             self._show_image(self.result_preview[1], Path(output_path), self.result_scroll.contentsRect().size())
@@ -1965,13 +2050,13 @@ class MainWindow(QMainWindow):
             self.result_preview[1].setPixmap(QPixmap())
             self.result_preview[1].setText("Verwerk eerst de batch")
 
-    def _open_editor(self, source: Path, cutout_path: Path) -> None:
+    def _open_editor(self, source: Path, cutout_path: Path, auto_orient: bool = False) -> None:
         try:
             with Image.open(cutout_path) as opened:
                 cutout = opened.convert("RGBA")
             editor = RestoreEditor(
                 cutout,
-                load_source_rgba(source),
+                load_source_rgba(source, auto_orient),
                 self.background_choice.currentData(),
                 self.auto_crop_choice.isChecked(),
             )
@@ -1986,8 +2071,15 @@ class MainWindow(QMainWindow):
         self._update_editor_controls()
 
     @staticmethod
-    def _show_image(label: QLabel, path: Path, size: QSize | None = None) -> None:
-        pixmap = QPixmap(str(path))
+    def _show_image(
+        label: QLabel,
+        path: Path,
+        size: QSize | None = None,
+        auto_orient: bool = False,
+    ) -> None:
+        reader = QImageReader(str(path))
+        reader.setAutoTransform(auto_orient)
+        pixmap = QPixmap.fromImage(reader.read())
         if pixmap.isNull():
             label.setPixmap(QPixmap())
             label.setText("Voorbeeld niet beschikbaar")
@@ -2301,7 +2393,7 @@ class MainWindow(QMainWindow):
         except Exception as error:
             log.exception("Update voorbereiden mislukt")
             self.update_label.setText("Update installeren mislukt")
-            QMessageBox.warning(self, "Update", f"De update kon niet worden voorbereid:\n{error}")
+            self._offer_manual_zip_download(f"De update kon niet worden voorbereid:\n\n{error}")
             return
         self.close()
         QApplication.quit()
@@ -2319,7 +2411,27 @@ class MainWindow(QMainWindow):
 
     def on_update_failed(self, message: str) -> None:
         self.update_label.setText("Update downloaden mislukt – klik om opnieuw te proberen")
-        QMessageBox.warning(self, "Update mislukt", f"De update kon niet worden gedownload.\n\n{message}")
+        self._offer_manual_zip_download(f"De update kon niet automatisch worden afgerond:\n\n{message}")
+
+    def _offer_manual_zip_download(self, failure_message: str) -> None:
+        info = self._update_info
+        version = f" ({info.version})" if info is not None else ""
+        answer = QMessageBox.question(
+            self,
+            "Automatische update mislukt",
+            f"{failure_message}\n\nWil je de ZIP{version} handmatig downloaden?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if info is None or not info.url:
+            QMessageBox.warning(self, "Update", "Er is geen downloadlink beschikbaar voor deze update.")
+            return
+        if not QDesktopServices.openUrl(QUrl(info.url)):
+            QMessageBox.warning(self, "Update", "De downloadlink kon niet in je browser worden geopend.")
+            return
+        self.update_label.setText("Update-ZIP openen in browser...")
 
     def _undo_stroke(self) -> None:
         focused = QApplication.focusWidget()
@@ -2370,10 +2482,11 @@ class MainWindow(QMainWindow):
         if self._editor is None or self._editor_source is None:
             return
         try:
+            output_dir = self._prepare_selected_output_dir()
             saved = save_cutout(
                 self._editor.full_resolution_cutout(),
                 self._editor_source,
-                Path(self.output_path.text()).expanduser(),
+                output_dir,
                 self.format_choice.currentData(),
                 self.background_choice.currentData(),
                 self.auto_crop_choice.isChecked(),
@@ -2391,6 +2504,7 @@ class MainWindow(QMainWindow):
             item.setToolTip(str(saved))
             item.setData(Qt.ItemDataRole.UserRole + 1, str(saved))
         self.status.setText(f"Opgeslagen: {saved.name}")
+        self.status.setToolTip(f"Bestand opgeslagen in: {saved}")
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():

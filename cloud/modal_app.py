@@ -85,7 +85,7 @@ class Remover:
         _record_server_state(SERVER_STATE_READY)
 
     @modal.method()
-    def remove(self, data: bytes) -> bytes:
+    def remove(self, data: bytes, auto_orient: bool = False) -> bytes:
         """Return the foreground mask (8-bit PNG) for the given photo, mirroring the local pipeline."""
         import io
 
@@ -94,7 +94,8 @@ class Remover:
             from rembg import remove
 
             with Image.open(io.BytesIO(data)) as opened:
-                source = ImageOps.exif_transpose(opened).convert("RGBA")
+                source_image = ImageOps.exif_transpose(opened) if auto_orient else opened
+                source = source_image.convert("RGBA")
             mask = remove(source, session=self.session, only_mask=True)
             buffer = io.BytesIO()
             mask.convert("L").save(buffer, format="PNG", compress_level=1)

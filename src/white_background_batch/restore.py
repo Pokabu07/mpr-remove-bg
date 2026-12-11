@@ -10,9 +10,10 @@ FEATHER_RADIUS = 1.5
 UNDO_STEPS = 25
 
 
-def load_source_rgba(path: Path) -> Image.Image:
+def load_source_rgba(path: Path, auto_orient: bool = False) -> Image.Image:
     with Image.open(path) as opened_image:
-        return ImageOps.exif_transpose(opened_image).convert("RGBA")
+        source = ImageOps.exif_transpose(opened_image) if auto_orient else opened_image
+        return source.convert("RGBA")
 
 
 def restore_pixels(cutout: Image.Image, source: Image.Image, mask: Image.Image) -> Image.Image:

@@ -1,9 +1,10 @@
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 
 from white_background_batch.app import MainWindow
 
@@ -30,32 +31,134 @@ def test_lite_mode_moves_footer_and_returns_to_full_view():
     assert window._full_root.indexOf(window._footer) != -1
 
 
-def test_lite_engine_choice_drives_full_view_settings(monkeypatch):
-    import white_background_batch.app as app_module
-    from PySide6.QtWidgets import QMessageBox
+def test_lite_header_uses_theme_logo_without_removed_subtitle():
+    window = _window()
+    window.set_lite_mode(True)
+    window.apply_theme("slightly-darker")
 
-    # Stub the modal cloud confirmation so the test does not block on a dialog.
-    monkeypatch.setattr(app_module, "local_only_ram_gib", lambda: None)
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)
+    assert not window.lite_logo.pixmap().isNull()
+    lite_label_texts = [label.text().casefold() for label in window._lite_page.findChildren(QLabel)]
+    assert not any("achtergrond wit maken" in text for text in lite_label_texts)
+    assert window.model_label.text() == "Model"
+
+
+def test_runware_status_label_reports_network_reachability():
     window = _window()
 
-    window.lite_engine.setCurrentIndex(1)
-    window._on_lite_engine_chosen(1)
-    assert not window.cloud_choice.isChecked()
+    assert window.runware_status_label.text() == "Runware: ONLINE"
+    assert "#22c55e" in window.runware_status_label.styleSheet()
 
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
-    window.cloud_choice.setChecked(True)
-    window._sync_lite_engine()
-    assert window.lite_engine.currentText() == "Cloud"
+    window._on_runware_status_ready(True, "")
+    assert window.runware_status_label.text() == "Runware: ONLINE"
+    assert "API-sleutel" in window.runware_status_label.toolTip()
 
-    window.cloud_choice.setChecked(False)
+    window._on_runware_status_ready(False, "connection refused")
+    assert window.runware_status_label.text() == "Runware: ONLINE"
+    assert "#22c55e" in window.runware_status_label.styleSheet()
+    assert "1" in window.runware_status_label.toolTip()
+
+    window._on_runware_status_ready(False, "connection refused")
+    assert window.runware_status_label.text() == "Runware: ONLINE"
+
+    window._on_runware_status_ready(False, "connection refused")
+    assert window.runware_status_label.text() == "Runware: OFFLINE"
+    assert "#ef4444" in window.runware_status_label.styleSheet()
+    assert "connection refused" in window.runware_status_label.toolTip()
+
+    window._on_runware_status_ready(True, "")
+    assert window.runware_status_label.text() == "Runware: ONLINE"
+    assert "#22c55e" in window.runware_status_label.styleSheet()
+
+
+def test_exif_orientation_option_stays_in_sync_across_modes():
+    window = _window()
+
+    window.lite_auto_orient_choice.setChecked(True)
+    assert window.auto_orient_choice.isChecked()
+
+    window.auto_orient_choice.setChecked(False)
+    assert not window.lite_auto_orient_choice.isChecked()
+
+
+def test_lite_mode_shows_and_changes_the_shared_output_folder(tmp_path, monkeypatch):
+    window = _window()
+    window.set_lite_mode(True)
+    selected_folder = tmp_path / "final photos"
+    monkeypatch.setattr(
+        QFileDialog,
+        "getExistingDirectory",
+        lambda *_args: str(selected_folder),
+    )
+
+    window.choose_output_folder()
+
+    assert Path(window.output_path.text()) == selected_folder.resolve()
+    assert window.lite_output_path_label.text() == selected_folder.name
+    assert window.lite_output_path_label.toolTip() == str(selected_folder.resolve())
+    window._set_busy(True)
+    assert not window.lite_output_choose_button.isEnabled()
+    assert not window.browse_button.isEnabled()
+    window._set_busy(False)
+
+
+def test_lite_batch_rejects_an_output_path_that_is_a_file(tmp_path, monkeypatch):
+    from PIL import Image
+
+    window = _window()
+    window.set_lite_mode(True)
+    source = tmp_path / "photo.png"
+    Image.new("RGB", (4, 4), "red").save(source)
+    blocking_file = tmp_path / "not-a-folder"
+    blocking_file.write_text("not a folder", encoding="utf-8")
+    window.output_path.setText(str(blocking_file))
+    window.add_images([source])
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args))
+
+    window.start_batch()
+
+    assert window.worker is None
+    assert not window._busy
+    assert warnings
+    assert warnings[0][1] == "Uitvoermap niet beschikbaar"
+    assert str(blocking_file) in warnings[0][2]
+
+
+def test_image_preview_applies_exif_orientation_only_when_enabled(tmp_path):
+    from PIL import Image
+
+    source = tmp_path / "oriented.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (30, 20), (25, 55, 95)).save(source, exif=exif)
+    window = _window()
+    preview = QLabel()
+    preview.setFixedSize(180, 180)
+
+    window._show_image(preview, source, auto_orient=False)
+    unrotated_size = preview.pixmap().size()
+    window._show_image(preview, source, auto_orient=True)
+    rotated_size = preview.pixmap().size()
+
+    assert unrotated_size.width() > unrotated_size.height()
+    assert rotated_size.height() > rotated_size.width()
+
+
+def test_lite_engine_choices_exclude_cloud_and_select_supported_engines():
+    window = _window()
+
+    assert [window.lite_engine.itemText(index) for index in range(window.lite_engine.count())] == [
+        "Lokaal",
+        "Runware",
+    ]
+    assert window.cloud_choice.isHidden()
     window.model_choice.setCurrentIndex(window.model_choice.findData("rembg_local"))
     window._on_lite_engine_chosen(0)
     assert not window.cloud_choice.isChecked()
     assert window.model_choice.currentData() == "rembg_local"
     assert window.lite_engine.currentText() == "Lokaal"
 
-    window._on_lite_engine_chosen(2)
+    window._on_lite_engine_chosen(1)
     assert not window.cloud_choice.isChecked()
     assert window.model_choice.currentData() != "rembg_local"
     assert window.lite_engine.currentText() == "Runware"

@@ -106,7 +106,8 @@ def test_cloud_batch_applies_returned_mask_without_local_model(tmp_path, monkeyp
     mask.save(mask_png, format="PNG")
     requested = []
 
-    def fake_request(path, remover):
+    def fake_request(path, remover, auto_orient=False):
+        assert auto_orient is False
         requested.append(path)
         return mask_png.getvalue()
 
@@ -127,13 +128,39 @@ def test_cloud_batch_applies_returned_mask_without_local_model(tmp_path, monkeyp
         assert output.getpixel((15, 5)) == (255, 255, 255)
 
 
+def test_cloud_exif_orientation_is_applied_only_when_requested(tmp_path):
+    source = tmp_path / "oriented.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (3, 2), (25, 55, 95)).save(source, exif=exif)
+    received = {}
+    mask_png = BytesIO()
+    Image.new("L", (2, 3), 255).save(mask_png, format="PNG")
+
+    class FakeRemote:
+        def remote(self, data, *, auto_orient):
+            received["data"] = data
+            received["auto_orient"] = auto_orient
+            return mask_png.getvalue()
+
+    remover = SimpleNamespace(remove=FakeRemote())
+    cloud.request_mask(source, remover, auto_orient=True)
+    cutout = cloud.apply_mask(source, mask_png.getvalue(), auto_orient=True)
+
+    assert received == {"data": source.read_bytes(), "auto_orient": True}
+    assert cutout.size == (2, 3)
+    with Image.open(source) as original:
+        assert original.size == (3, 2)
+
+
 def test_slow_cloud_start_reports_waiting_and_estimated_cost(tmp_path, monkeypatch):
     source = tmp_path / "photo.png"
     Image.new("RGB", (20, 10), (200, 20, 20)).save(source)
     mask_png = BytesIO()
     Image.new("L", (20, 10), 255).save(mask_png, format="PNG")
 
-    def slow_request(path, remover):
+    def slow_request(path, remover, auto_orient=False):
+        assert auto_orient is False
         time.sleep(1.3)
         return mask_png.getvalue()
 
@@ -263,25 +290,6 @@ def test_server_status_returns_offline_without_reading_activity(monkeypatch):
     assert cloud.get_server_status() == cloud.CloudServerStatus(False, False, None)
 
 
-def test_modal_status_label_shows_countdown_and_offline_state(tmp_path, monkeypatch):
-    from white_background_batch.cloud import CloudServerStatus
-
-    window, _, _ = _cloud_window(tmp_path, monkeypatch)
-    monkeypatch.setattr("white_background_batch.app.time.time", lambda: 1_000.0)
-
-    window._on_cloud_status_ready(CloudServerStatus(True, False, 1_000.0))
-    assert window.cloud_status_label.text() == "Modal: ONLINE · uit over 05:00"
-    assert "#22c55e" in window.cloud_status_label.styleSheet()
-
-    window._on_cloud_status_ready(CloudServerStatus(True, True, None, starting=True))
-    assert window.cloud_status_label.text() == "Modal: OPSTARTEN..."
-    assert "#f0ad4e" in window.cloud_status_label.styleSheet()
-
-    window._on_cloud_status_ready(CloudServerStatus(False, False, None))
-    assert window.cloud_status_label.text() == "Modal: OFFLINE"
-    assert "#ef4444" in window.cloud_status_label.styleSheet()
-
-
 def test_cloud_batch_keeps_photos_with_the_same_name_apart(tmp_path, monkeypatch):
     sources = []
     mask_png = BytesIO()
@@ -293,7 +301,11 @@ def test_cloud_batch_keeps_photos_with_the_same_name_apart(tmp_path, monkeypatch
         sources.append(source)
 
     monkeypatch.setattr(cloud, "get_remover", lambda: object())
-    monkeypatch.setattr(cloud, "request_mask", lambda path, remover: mask_png.getvalue())
+    def fake_request(path, remover, auto_orient=False):
+        assert auto_orient is False
+        return mask_png.getvalue()
+
+    monkeypatch.setattr(cloud, "request_mask", fake_request)
     cutouts = tmp_path / "cutouts"
     cutouts.mkdir()
     results = []

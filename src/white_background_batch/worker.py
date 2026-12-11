@@ -1,10 +1,13 @@
 import asyncio
 from io import BytesIO
-from PIL import Image
+from PIL import Image, ImageOps
 import ctypes
 import gc
 import os
 import platform
+import socket
+import ssl
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -274,7 +277,13 @@ def _load_runware_sdk() -> tuple[Any, Any]:
     return Runware, IImageBackgroundRemoval
 
 
-async def _runware_remove_bg_async(source: Path, use_webhook: bool = False, webhook_url: str = None, model_key: str = None) -> Image.Image:
+async def _runware_remove_bg_async(
+    source: Path,
+    use_webhook: bool = False,
+    webhook_url: str = None,
+    model_key: str = None,
+    auto_orient: bool = False,
+) -> Image.Image:
     api_key = os.environ.get("RUNWARE_API_KEY")
     if not api_key:
         raise RuntimeError("Runware API-sleutel ontbreekt. Voeg je sleutel toe via de knop API-sleutels.")
@@ -288,34 +297,40 @@ async def _runware_remove_bg_async(source: Path, use_webhook: bool = False, webh
 
     runware = runware_type(api_key=api_key)
     connected = False
+    temporary_directory: tempfile.TemporaryDirectory | None = None
+    api_source = source
     try:
-        await runware.connect()
-        connected = True
-        if use_webhook and webhook_url:
-            request = image_background_removal_type(
-                inputImage=str(source),
-                model=model_id,
-                outputFormat="PNG",
-                webhookUrl=webhook_url,
-            )
-        else:
-            request = image_background_removal_type(
-                inputImage=str(source),
-                model=model_id,
-                outputFormat="PNG",
-            )
-        log.info(f"Runware request submitted for {source.name}")
-        images = await runware.imageBackgroundRemoval(removeImageBackgroundPayload=request)
-        log.info(f"Runware returned: {len(images) if isinstance(images, list) else 1} image(s)")
-    except Exception as e:
-        if _is_runware_authentication_error(e):
-            log.warning("Runware heeft de API-sleutel afgewezen.")
-            raise RunwareAuthenticationError(RUNWARE_AUTHENTICATION_ERROR) from e
-        log.error(f"Runware API error: {e}", exc_info=True)
-        raise
+        if auto_orient:
+            temporary_directory = tempfile.TemporaryDirectory(prefix="mpr-runware-")
+            api_source = Path(temporary_directory.name) / "oriented.png"
+            with Image.open(source) as opened_image:
+                ImageOps.exif_transpose(opened_image).save(api_source, format="PNG")
+        try:
+            await runware.connect()
+            connected = True
+            request_options = {
+                "inputImage": str(api_source),
+                "model": model_id,
+                "outputFormat": "PNG",
+            }
+            if use_webhook and webhook_url:
+                request_options["webhookUrl"] = webhook_url
+            request = image_background_removal_type(**request_options)
+            log.info(f"Runware request submitted for {source.name}")
+            images = await runware.imageBackgroundRemoval(removeImageBackgroundPayload=request)
+            log.info(f"Runware returned: {len(images) if isinstance(images, list) else 1} image(s)")
+        except Exception as e:
+            if _is_runware_authentication_error(e):
+                log.warning("Runware heeft de API-sleutel afgewezen.")
+                raise RunwareAuthenticationError(RUNWARE_AUTHENTICATION_ERROR) from e
+            log.error(f"Runware API error: {e}", exc_info=True)
+            raise
+        finally:
+            if connected:
+                await runware.disconnect()
     finally:
-        if connected:
-            await runware.disconnect()
+        if temporary_directory is not None:
+            temporary_directory.cleanup()
 
     if not images or not getattr(images[0] if isinstance(images, list) else images, "imageURL", None):
         raise RuntimeError("Runware gaf geen resultaat terug.")
@@ -325,7 +340,7 @@ async def _runware_remove_bg_async(source: Path, use_webhook: bool = False, webh
         return Image.open(BytesIO(response.read())).convert("RGBA")
 
 
-def remove_to_cutout_runware(source: Path, model_key: str = None) -> Image.Image:
+def remove_to_cutout_runware(source: Path, model_key: str = None, auto_orient: bool = False) -> Image.Image:
     """Verwijdert de achtergrond via Runware en geeft een RGBA PIL Image terug.
     
     Args:
@@ -334,7 +349,15 @@ def remove_to_cutout_runware(source: Path, model_key: str = None) -> Image.Image
     """
     webhook_url = get_webhook_url()
     use_webhook = webhook_url is not None
-    return asyncio.run(_runware_remove_bg_async(source, use_webhook=use_webhook, webhook_url=webhook_url, model_key=model_key))
+    return asyncio.run(
+        _runware_remove_bg_async(
+            source,
+            use_webhook=use_webhook,
+            webhook_url=webhook_url,
+            model_key=model_key,
+            auto_orient=auto_orient,
+        )
+    )
 
 
 class RunwareSdkLoadWorker(QThread):
@@ -345,6 +368,27 @@ class RunwareSdkLoadWorker(QThread):
             log.exception("Runware SDK vooraf laden is mislukt")
         else:
             log.info("Runware SDK vooraf geladen")
+
+
+def check_runware_service(timeout: float = 5.0) -> None:
+    """Verify the Runware WebSocket API host is reachable over a trusted TLS connection."""
+    host = "ws-api.runware.ai"
+    with socket.create_connection((host, 443), timeout=timeout) as connection:
+        with ssl.create_default_context().wrap_socket(connection, server_hostname=host):
+            return
+
+
+class RunwareStatusWorker(QThread):
+    status_ready = Signal(bool, str)
+
+    def run(self) -> None:
+        try:
+            check_runware_service()
+        except OSError as error:
+            log.info("Runware API-server niet bereikbaar: %s", error)
+            self.status_ready.emit(False, str(error))
+        else:
+            self.status_ready.emit(True, "")
 
 
 class ModelLoadWorker(QThread):
@@ -414,10 +458,11 @@ class BatchWorker(QThread):
         jpeg_quality: int = 92,
         use_cloud: bool = False,
         model_key: str = None,
+        auto_orient: bool = False,
     ) -> None:
         super().__init__()
         self.sources = sources
-        self.output_dir = output_dir
+        self.output_dir = Path(output_dir).expanduser().resolve()
         self.image_format = image_format
         self.cutout_dir = cutout_dir
         self.background_color = background_color
@@ -425,6 +470,7 @@ class BatchWorker(QThread):
         self.jpeg_quality = jpeg_quality
         self.use_cloud = use_cloud
         self.model_key = model_key
+        self.auto_orient = auto_orient
         self._cancelled = False
         self.runware_authentication_error: str | None = None
 
@@ -475,7 +521,10 @@ class BatchWorker(QThread):
                 self.state_changed.emit("Verbinden met Modal (cloud)...")
                 remover = cloud.get_remover()
                 executor = ThreadPoolExecutor(max_workers=cloud.PARALLEL_REQUESTS)
-                mask_futures = [executor.submit(cloud.request_mask, source, remover) for source in self.sources]
+                mask_futures = [
+                    executor.submit(cloud.request_mask, source, remover, self.auto_orient)
+                    for source in self.sources
+                ]
                 session = None
                 remove = None
                 runware_futures = []
@@ -483,7 +532,12 @@ class BatchWorker(QThread):
                 # For Runware, submit all requests in parallel
                 executor = ThreadPoolExecutor(max_workers=RUNWARE_PARALLEL_REQUESTS)
                 runware_futures = [
-                    executor.submit(remove_to_cutout_runware, source, model_key=self.model_key)
+                    executor.submit(
+                        remove_to_cutout_runware,
+                        source,
+                        model_key=self.model_key,
+                        auto_orient=self.auto_orient,
+                    )
                     for source in self.sources
                 ]
                 log.info(f"Submitted {len(self.sources)} Runware requests in parallel")
@@ -536,13 +590,13 @@ class BatchWorker(QThread):
                     mask = self._wait_for_mask(mask_futures[index], started, index, label, source)
                     if mask is None:
                         break
-                    cutout = cloud.apply_mask(source, mask)
+                    cutout = cloud.apply_mask(source, mask, auto_orient=self.auto_orient)
                 elif self.model_key is not None:
                     log.info(f"Using Runware model: {self.model_key}")
                     cutout = runware_futures[index].result(timeout=120)  # Wait max 2 minutes
                 else:
                     log.info("Using local rembg")
-                    cutout = remove_to_cutout(source, session, remove)
+                    cutout = remove_to_cutout(source, session, remove, self.auto_orient)
                 output_path = save_cutout(
                     cutout,
                     source,
